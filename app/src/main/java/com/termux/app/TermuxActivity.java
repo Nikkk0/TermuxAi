@@ -59,6 +59,43 @@ import com.termux.terminal.TerminalSessionClient;
 import com.termux.view.TerminalView;
 import com.termux.view.TerminalViewClient;
 
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.util.Base64;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.view.inputmethod.EditorInfo;
+import androidx.cardview.widget.CardView;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import android.content.res.ColorStateList;
+import android.util.Log;
+import com.termux.app.adapters.ApiKeyAdapter;
+import com.termux.app.adapters.ChatAdapter;
+import com.termux.app.api.gemini.ApiKeyManager;
+import com.termux.app.api.gemini.GeminiApiClient;
+import com.termux.app.api.local.LocalAiApiClient;
+import com.termux.app.models.ChatMessage;
+import com.termux.app.storage.ChatHistoryStorage;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
@@ -137,6 +174,173 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
      * The termux sessions list controller.
      */
     TermuxSessionsListViewController mTermuxSessionListViewController;
+
+    // Gemini Chat & Live Terminal Shell UI Components
+    private RecyclerView mRvChatMessages;
+    private ChatAdapter mChatAdapter;
+    private EditText mEtChatInput;
+    private ImageButton mBtnSendChat;
+    private ImageButton mBtnApiKey;
+    private ImageButton mBtnClearChat;
+
+    private CardView mCardFloatingTerminal;
+    private ImageButton mBtnTerminalMaximize;
+    private ImageButton mBtnTerminalMinimize;
+    private ImageButton mBtnTerminalClose;
+
+    private EditText mEtShellInput;
+    private ImageButton mBtnSendShell;
+
+    private GeminiApiClient mGeminiApiClient;
+    private boolean mIsTerminalMaximized = false;
+    private boolean mIsTerminalMinimized = false;
+    private int mAutoFeedbackCount = 0;
+
+    // Image Attachment Components
+    private ImageButton mBtnAttachImage;
+    private RelativeLayout mLayoutImagePreview;
+    private ImageView mImgAttachedPreview;
+    private ImageButton mBtnRemoveAttachedImage;
+    private String mPendingAttachedImageBase64 = null;
+    private static final int REQUEST_CODE_PICK_IMAGE = 2001;
+
+    // Terminal Execution Status Components
+    private LinearLayout mLayoutTerminalStatus;
+    private TextView mTvTerminalStatus;
+    private boolean mIsGeneratingResponse = false;
+    private Button mBtnTerminalCtrlC;
+    private boolean mIsDeviceRooted = false;
+    private LocalAiApiClient mLocalAiApiClient;
+
+    private String mExecutingCommand = "";
+    private final Handler mTerminalHandler = new Handler(Looper.getMainLooper());
+
+    private void saveCurrentChatHistory() {
+        if (mChatAdapter != null) {
+            ChatHistoryStorage.saveChatHistory(this, mChatAdapter.getMessageList());
+        }
+    }
+
+    private void ensureOllamaServerStarted() {
+        Log.d("TermuxAi_OllamaServer", "Checking Ollama server health at http://127.0.0.1:11434...");
+        if (mLocalAiApiClient == null) mLocalAiApiClient = new LocalAiApiClient();
+        mLocalAiApiClient.fetchLocalModels(new LocalAiApiClient.LocalModelsCallback() {
+            @Override
+            public void onModelsLoaded(List<String> models) {
+                Log.d("TermuxAi_OllamaServer", "Ollama server is active and running! Loaded models: " + models);
+            }
+
+            @Override
+            public void onError(String error) {
+                Log.w("TermuxAi_OllamaServer", "Ollama server offline (" + error + "). Auto-starting Ollama daemon with nohup...");
+                String daemonCmd = "if command -v ollama > /dev/null 2>&1; then " +
+                        "OLLAMA_HOST=0.0.0.0:11434 OLLAMA_ORIGINS=\"*\" nohup ollama serve > /dev/null 2>&1 & disown; " +
+                        "else " +
+                        "pkg update -y -o Dpkg::Options::=\"--force-confdef\" -o Dpkg::Options::=\"--force-confnew\" && pkg install ollama -y && OLLAMA_HOST=0.0.0.0:11434 OLLAMA_ORIGINS=\"*\" nohup ollama serve > /dev/null 2>&1 & disown; " +
+                        "fi";
+                executeTerminalCommand(daemonCmd, false);
+
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    Log.d("TermuxAi_OllamaServer", "Re-checking Ollama server health after daemon startup...");
+                    if (mLocalAiApiClient != null) {
+                        mLocalAiApiClient.fetchLocalModels(new LocalAiApiClient.LocalModelsCallback() {
+                            @Override
+                            public void onModelsLoaded(List<String> models) {
+                                Log.d("TermuxAi_OllamaServer", "Ollama server started successfully! Loaded models: " + models);
+                            }
+
+                            @Override
+                            public void onError(String err) {
+                                Log.w("TermuxAi_OllamaServer", "Ollama server still starting up (" + err + ")...");
+                            }
+                        });
+                    }
+                }, 4000);
+            }
+        });
+    }
+
+    private final List<String> mPendingSubCommands = new ArrayList<>();
+    private String mOriginalFullCommand = "";
+    private String mFullCommandStartTranscript = "";
+    private boolean mIsQueueExecuting = false;
+
+    private void executeNextSubCommandFromQueue(TerminalSession session) {
+        if (session == null) return;
+        if (mPendingSubCommands.isEmpty()) {
+            if (mIsQueueExecuting) {
+                mIsQueueExecuting = false;
+                if (mLayoutTerminalStatus != null) {
+                    mLayoutTerminalStatus.setVisibility(View.GONE);
+                }
+                captureAndSendTerminalOutputToGemini(session, mOriginalFullCommand, mFullCommandStartTranscript, false);
+            }
+            return;
+        }
+
+        String nextCmd = mPendingSubCommands.remove(0);
+        mExecutingCommand = nextCmd;
+
+        if (mLayoutTerminalStatus != null && mTvTerminalStatus != null) {
+            mTvTerminalStatus.setText("⚡ Eksekusi 1-per-1: " + nextCmd);
+            mLayoutTerminalStatus.setVisibility(View.VISIBLE);
+        }
+
+        session.write(nextCmd + "\n");
+
+        if (mIsQueueExecuting) {
+            mTerminalHandler.removeCallbacksAndMessages(null);
+            mTerminalHandler.postDelayed(() -> {
+                if (mIsQueueExecuting) {
+                    mIsQueueExecuting = false;
+                    captureAndSendTerminalOutputToGemini(session, mOriginalFullCommand, mFullCommandStartTranscript, true);
+                }
+            }, 30000);
+        }
+    }
+
+    public void onTerminalOutputChanged(TerminalSession session) {
+        if (session == null || !mIsQueueExecuting) return;
+
+        String transcript = (session.getEmulator() != null && session.getEmulator().getScreen() != null)
+                ? session.getEmulator().getScreen().getTranscriptText() : "";
+
+        if (hasPromptAtEnd(transcript)) {
+            mTerminalHandler.removeCallbacksAndMessages(null);
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                executeNextSubCommandFromQueue(session);
+            }, 300);
+        }
+    }
+
+    private void checkDeviceRootStatus() {
+        new Thread(() -> {
+            try {
+                Process process = Runtime.getRuntime().exec(new String[]{"su", "-c", "id"});
+                BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
+                String line = reader.readLine();
+                if (line != null && line.contains("uid=0(root)")) {
+                    mIsDeviceRooted = true;
+                }
+                process.waitFor();
+            } catch (Exception e) {
+                mIsDeviceRooted = false;
+            }
+        }).start();
+    }
+
+    private void setGeneratingState(boolean generating) {
+        mIsGeneratingResponse = generating;
+        if (mBtnSendChat != null) {
+            if (generating) {
+                mBtnSendChat.setImageResource(R.drawable.ic_stop);
+                mBtnSendChat.setContentDescription("Stop");
+            } else {
+                mBtnSendChat.setImageResource(R.drawable.ic_send);
+                mBtnSendChat.setContentDescription("Send");
+            }
+        }
+    }
 
     /**
      * The {@link TermuxActivity} broadcast receiver for various things like terminal style configuration changes.
@@ -274,9 +478,846 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             return;
         }
 
+        // Initialize Gemini Chat AI & Live Terminal Shell UI
+        setupGeminiAndTerminalChatUI();
+
         // Send the {@link TermuxConstants#BROADCAST_TERMUX_OPENED} broadcast to notify apps that Termux
         // app has been opened.
         TermuxUtils.sendTermuxOpenedBroadcast(this);
+    }
+
+    private void silenceTerminalWelcomeMOTD() {
+        try {
+            File hushlogin = new File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".hushlogin");
+            if (!hushlogin.exists()) {
+                File parent = hushlogin.getParentFile();
+                if (parent != null && !parent.exists()) {
+                    parent.mkdirs();
+                }
+                hushlogin.createNewFile();
+            }
+
+            File motd = new File(TermuxConstants.TERMUX_ETC_PREFIX_DIR_PATH, "motd");
+            if (motd.exists()) {
+                motd.delete();
+            }
+
+            File termuxMotd = new File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH, "motd");
+            if (termuxMotd.exists()) {
+                termuxMotd.delete();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void setupGeminiAndTerminalChatUI() {
+        silenceTerminalWelcomeMOTD();
+        checkDeviceRootStatus();
+
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            TerminalSession session = getCurrentSession();
+            if (session == null && mTermuxService != null && !mTermuxService.getTermuxSessions().isEmpty()) {
+                session = mTermuxService.getTermuxSessions().get(0).getTerminalSession();
+            }
+            if (session != null) {
+                session.write("\033[2J\033[H");
+            }
+        }, 1000);
+
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            SharedPreferences p = getSharedPreferences("gemini_prefs", MODE_PRIVATE);
+            String model = p.getString("selected_model", "");
+            if (model != null && model.startsWith("[LOCAL]")) {
+                ensureOllamaServerStarted();
+            }
+        }, 2500);
+
+        mGeminiApiClient = new GeminiApiClient();
+        mLocalAiApiClient = new LocalAiApiClient();
+        SharedPreferences prefs = getSharedPreferences("gemini_prefs", MODE_PRIVATE);
+        String savedModel = prefs.getString("selected_model", GeminiApiClient.CANDIDATE_GEMINI_MODELS[0]);
+        mGeminiApiClient.setActiveModel(savedModel);
+
+        mLayoutTerminalStatus = findViewById(R.id.layout_terminal_status);
+        mTvTerminalStatus = findViewById(R.id.tv_terminal_status);
+
+        mRvChatMessages = findViewById(R.id.rv_chat_messages);
+        if (mRvChatMessages != null) {
+            mRvChatMessages.setLayoutManager(new LinearLayoutManager(this));
+            mChatAdapter = new ChatAdapter(this::executeTerminalCommand);
+            mRvChatMessages.setAdapter(mChatAdapter);
+
+            List<ChatMessage> savedHistory = ChatHistoryStorage.loadChatHistory(this);
+            if (savedHistory == null || savedHistory.isEmpty()) {
+                String activeModel = mGeminiApiClient != null ? mGeminiApiClient.getActiveModel() : "gemini-1.5-flash";
+                mChatAdapter.addMessage(new ChatMessage(
+                    UUID.randomUUID().toString(),
+                    ChatMessage.SENDER_GEMINI,
+                    "Halo! Saya TermuxAi Assistant. Saya terhubung dengan terminal live Termux Anda. Ada yang bisa saya bantu atau periksa di HP Anda?",
+                    null,
+                    null,
+                    activeModel,
+                    System.currentTimeMillis()
+                ));
+                saveCurrentChatHistory();
+            } else {
+                mChatAdapter.setMessages(savedHistory);
+                mRvChatMessages.scrollToPosition(mChatAdapter.getItemCount() - 1);
+            }
+        }
+
+        mEtChatInput = findViewById(R.id.et_chat_input);
+        mBtnSendChat = findViewById(R.id.btn_send_chat);
+        if (mBtnSendChat != null) {
+            mBtnSendChat.setOnClickListener(v -> {
+                if (mIsGeneratingResponse) {
+                    if (mGeminiApiClient != null) {
+                        mGeminiApiClient.cancelRequest();
+                    }
+                    if (mChatAdapter != null) {
+                        mChatAdapter.removeTypingIndicator();
+                    }
+                    if (mLayoutTerminalStatus != null) {
+                        mLayoutTerminalStatus.setVisibility(View.GONE);
+                    }
+                    setGeneratingState(false);
+                    Toast.makeText(this, "Permintaan dihentikan.", Toast.LENGTH_SHORT).show();
+                } else {
+                    sendChatMessage();
+                }
+            });
+        }
+        if (mEtChatInput != null) {
+            mEtChatInput.setOnFocusChangeListener((v, hasFocus) -> {
+                if (hasFocus) {
+                    collapseTerminalWindow();
+                }
+            });
+            mEtChatInput.setOnEditorActionListener((v, actionId, event) -> {
+                if (actionId == EditorInfo.IME_ACTION_SEND) {
+                    sendChatMessage();
+                    return true;
+                }
+                return false;
+            });
+        }
+
+        mBtnAttachImage = findViewById(R.id.btn_attach_image);
+        mLayoutImagePreview = findViewById(R.id.layout_image_preview);
+        mImgAttachedPreview = findViewById(R.id.img_attached_preview);
+        mBtnRemoveAttachedImage = findViewById(R.id.btn_remove_attached_image);
+
+        if (mBtnAttachImage != null) {
+            mBtnAttachImage.setOnClickListener(v -> openImagePicker());
+        }
+
+        if (mBtnRemoveAttachedImage != null) {
+            mBtnRemoveAttachedImage.setOnClickListener(v -> clearAttachedImage());
+        }
+
+        mBtnApiKey = findViewById(R.id.btn_api_key);
+        if (mBtnApiKey != null) {
+            mBtnApiKey.setOnClickListener(v -> showApiKeyDialog());
+        }
+
+        mBtnClearChat = findViewById(R.id.btn_clear_chat);
+        if (mBtnClearChat != null) {
+            mBtnClearChat.setOnClickListener(v -> {
+                if (mChatAdapter != null) {
+                    mChatAdapter.clearMessages();
+                    ChatHistoryStorage.clearChatHistory(this);
+                    Toast.makeText(this, "Riwayat chat telah dibersihkan.", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        mCardFloatingTerminal = findViewById(R.id.card_floating_terminal);
+        mBtnTerminalMaximize = findViewById(R.id.btn_terminal_maximize);
+        mBtnTerminalMinimize = findViewById(R.id.btn_terminal_minimize);
+        mBtnTerminalClose = findViewById(R.id.btn_terminal_close);
+        mBtnTerminalCtrlC = findViewById(R.id.btn_terminal_ctrl_c);
+
+        if (mBtnTerminalCtrlC != null) {
+            mBtnTerminalCtrlC.setOnClickListener(v -> {
+                TerminalSession session = getCurrentSession();
+                if (session == null && mTermuxService != null && !mTermuxService.getTermuxSessions().isEmpty()) {
+                    session = mTermuxService.getTermuxSessions().get(0).getTerminalSession();
+                }
+                if (session != null) {
+                    session.write("\u0003"); // Ctrl+C (SIGINT)
+                    Toast.makeText(this, "Mengirim Ctrl+C (Interrupt)...", Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, "Terminal Session tidak aktif.", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        if (mBtnTerminalClose != null) {
+            mBtnTerminalClose.setOnClickListener(v -> {
+                if (mCardFloatingTerminal != null) {
+                    mCardFloatingTerminal.setVisibility(View.GONE);
+                }
+                setTerminalToolbarVisibility(false);
+            });
+        }
+
+        if (mBtnTerminalMinimize != null) {
+            mBtnTerminalMinimize.setOnClickListener(v -> {
+                if (mIsTerminalMinimized) {
+                    expandTerminalWindow();
+                } else {
+                    collapseTerminalWindow();
+                }
+            });
+        }
+
+        if (mBtnTerminalMaximize != null) {
+            mBtnTerminalMaximize.setOnClickListener(v -> {
+                if (mCardFloatingTerminal == null) return;
+                ViewGroup.LayoutParams params = mCardFloatingTerminal.getLayoutParams();
+                if (mIsTerminalMaximized) {
+                    params.height = (int) (360 * getResources().getDisplayMetrics().density);
+                    mIsTerminalMaximized = false;
+                } else {
+                    params.height = (int) (520 * getResources().getDisplayMetrics().density);
+                    mIsTerminalMaximized = true;
+                }
+                mCardFloatingTerminal.setLayoutParams(params);
+            });
+        }
+
+        mEtShellInput = findViewById(R.id.et_shell_input);
+        mBtnSendShell = findViewById(R.id.btn_send_shell);
+        if (mBtnSendShell != null) {
+            mBtnSendShell.setOnClickListener(v -> sendShellCommandFromInput());
+        }
+        if (mEtShellInput != null) {
+            mEtShellInput.setOnFocusChangeListener((v, hasFocus) -> {
+                if (hasFocus) {
+                    expandTerminalWindow();
+                }
+            });
+            mEtShellInput.setOnEditorActionListener((v, actionId, event) -> {
+                if (actionId == EditorInfo.IME_ACTION_SEND) {
+                    sendShellCommandFromInput();
+                    return true;
+                }
+                return false;
+            });
+        }
+
+        if (mTerminalView != null) {
+            // Set terminal font size to match app text size (13sp/dp)
+            mTerminalView.setTextSize(13);
+
+            mTerminalView.setOnFocusChangeListener((v, hasFocus) -> {
+                if (hasFocus) {
+                    expandTerminalWindow();
+                }
+            });
+        }
+    }
+
+    public void setTerminalToolbarVisibility(boolean visible) {
+        final ViewPager terminalToolbarViewPager = getTerminalToolbarViewPager();
+        if (terminalToolbarViewPager != null) {
+            terminalToolbarViewPager.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    public void expandTerminalWindow() {
+        if (mCardFloatingTerminal == null) return;
+        mCardFloatingTerminal.setVisibility(View.VISIBLE);
+        ViewGroup.LayoutParams params = mCardFloatingTerminal.getLayoutParams();
+        params.height = (int) (360 * getResources().getDisplayMetrics().density);
+        mIsTerminalMinimized = false;
+        mCardFloatingTerminal.setLayoutParams(params);
+        setTerminalToolbarVisibility(true);
+    }
+
+    public void collapseTerminalWindow() {
+        if (mCardFloatingTerminal == null) return;
+        ViewGroup.LayoutParams params = mCardFloatingTerminal.getLayoutParams();
+        params.height = (int) (40 * getResources().getDisplayMetrics().density);
+        mIsTerminalMinimized = true;
+        mCardFloatingTerminal.setLayoutParams(params);
+        setTerminalToolbarVisibility(false);
+    }
+
+    private void sendShellCommandFromInput() {
+        if (mEtShellInput == null) return;
+        String command = mEtShellInput.getText().toString().trim();
+        if (command.isEmpty()) return;
+        mEtShellInput.setText("");
+        executeTerminalCommand(command);
+    }
+
+    private String sanitizeTerminalCommand(String command) {
+        if (command == null) return "";
+        String sanitized = command.trim();
+
+        sanitized = sanitized.replaceAll("[\r\n]+", " && ");
+
+        while (sanitized.endsWith("\\")) {
+            sanitized = sanitized.substring(0, sanitized.length() - 1).trim();
+        }
+
+        int doubleQuotes = 0;
+        for (int i = 0; i < sanitized.length(); i++) {
+            if (sanitized.charAt(i) == '"' && (i == 0 || sanitized.charAt(i - 1) != '\\')) {
+                doubleQuotes++;
+            }
+        }
+        if (doubleQuotes % 2 != 0) {
+            sanitized = sanitized + "\"";
+        }
+
+        int singleQuotes = 0;
+        for (int i = 0; i < sanitized.length(); i++) {
+            if (sanitized.charAt(i) == '\'' && (i == 0 || sanitized.charAt(i - 1) != '\\')) {
+                singleQuotes++;
+            }
+        }
+        if (singleQuotes % 2 != 0) {
+            sanitized = sanitized + "'";
+        }
+
+        return sanitized;
+    }
+
+    public void executeTerminalCommand(String command) {
+        executeTerminalCommand(command, true);
+    }
+
+    public void executeTerminalCommand(final String command, final boolean sendFeedbackToGemini) {
+        if (command == null || command.trim().isEmpty()) return;
+        TerminalSession session = getCurrentSession();
+        if (session == null && mTermuxService != null && !mTermuxService.getTermuxSessions().isEmpty()) {
+            session = mTermuxService.getTermuxSessions().get(0).getTerminalSession();
+        }
+
+        if (session != null) {
+            String sanitized = sanitizeTerminalCommand(command);
+
+            if (sanitized.equalsIgnoreCase("CTRL_C") || sanitized.equalsIgnoreCase("CTRL+C") || sanitized.equals("\u0003")) {
+                session.write("\u0003");
+                Toast.makeText(this, "Gemini mengirim Ctrl+C (Interrupt)...", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            String[] parts = sanitized.split("\\s*(&&|;|\r?\n)\\s*");
+            mPendingSubCommands.clear();
+            for (String p : parts) {
+                if (p != null && !p.trim().isEmpty()) {
+                    mPendingSubCommands.add(p.trim());
+                }
+            }
+
+            if (mPendingSubCommands.isEmpty()) return;
+
+            mOriginalFullCommand = command;
+            mFullCommandStartTranscript = (session.getEmulator() != null && session.getEmulator().getScreen() != null)
+                    ? session.getEmulator().getScreen().getTranscriptText() : "";
+            mIsQueueExecuting = sendFeedbackToGemini;
+
+            expandTerminalWindow();
+            executeNextSubCommandFromQueue(session);
+        } else {
+            Toast.makeText(this, "Terminal Session belum siap.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private boolean hasPromptAtEnd(String transcriptText) {
+        if (transcriptText == null) return false;
+        String trimmed = transcriptText.trim();
+        if (trimmed.isEmpty()) return false;
+        String[] lines = trimmed.split("\n");
+        String lastLine = lines[lines.length - 1].trim();
+        return lastLine.endsWith("$") || lastLine.endsWith("#") || lastLine.endsWith("~$") || lastLine.endsWith("~#") ||
+               lastLine.endsWith("$ ") || lastLine.endsWith("# ");
+    }
+
+    private boolean isWaitingForContinuationPrompt(String outputText) {
+        if (outputText == null) return false;
+        String trimmed = outputText.trim();
+        if (trimmed.isEmpty()) return false;
+        String[] lines = trimmed.split("\n");
+        String lastLine = lines[lines.length - 1].trim();
+        return lastLine.endsWith(">") || lastLine.equals(">");
+    }
+
+    private void captureAndSendTerminalOutputToGemini(TerminalSession session, String command, String beforeText, boolean isStuck) {
+        if (session == null || session.getEmulator() == null || session.getEmulator().getScreen() == null) return;
+
+        String afterText = session.getEmulator().getScreen().getTranscriptText();
+        String newOutput = extractNewTerminalOutput(beforeText, afterText, command);
+
+        if (newOutput == null || newOutput.trim().isEmpty()) {
+            newOutput = "(Terminal tidak menghasilkan output teks / selesai tanpa pesan)";
+        } else if (newOutput.length() > 2500) {
+            newOutput = "... [Teks output awal dipotong otomatis untuk menghemat token] ...\n" +
+                    newOutput.substring(newOutput.length() - 2500);
+        }
+
+        String stuckWarning = isStuck ? "\n\n[PERINGATAN SISTEM: Perintah di atas terdeteksi MACET/STUCK (tidak ada perubahan output selama beberapa detik tanpa kembali ke prompt shell)]" : "";
+
+        if (isWaitingForContinuationPrompt(newOutput)) {
+            stuckWarning += "\n\n[PERINGATAN SISTEM: Terminal menampilkan prompt '>' (menunggu penutup tanda kutip atau perintah multi-line)]";
+        }
+
+        String feedbackPrompt = "[SISTEM OUTPUT TERMINAL]\n" +
+                "Perintah terminal yang dijalankan: `" + command + "`\n" +
+                "Hasil output dari terminal:\n" +
+                "```\n" + newOutput + "\n```" + stuckWarning + "\n\n" +
+                "Analisis hasil output terminal di atas. Jelaskan hasilnya kepada pengguna dalam bahasa Indonesia yang ramah dan ringkas. " +
+                "Jika proses macet (stuck), jelaskan penyebabnya (misalnya sedang kompilasi sumber berat atau menunggu input) dan berikan solusi perintah perbaikan atau tombol interupsi menggunakan tag [ACTION:TERMINAL:perintah_solusi].";
+
+        if (mChatAdapter != null) {
+            mChatAdapter.addMessage(new ChatMessage(
+                UUID.randomUUID().toString(),
+                ChatMessage.SENDER_USER,
+                feedbackPrompt,
+                null,
+                null,
+                null,
+                true,
+                System.currentTimeMillis()
+            ));
+            saveCurrentChatHistory();
+            if (mRvChatMessages != null) {
+                mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
+            }
+        }
+
+        sendPromptWithAutoRotation(feedbackPrompt, 0, false);
+    }
+
+    private String extractNewTerminalOutput(String beforeText, String afterText, String command) {
+        if (afterText == null) return "";
+        if (beforeText == null) beforeText = "";
+
+        String newDiff = afterText;
+        if (afterText.length() > beforeText.length()) {
+            newDiff = afterText.substring(beforeText.length());
+        }
+
+        if (newDiff.trim().isEmpty()) {
+            return "(Terminal tidak menghasilkan output teks / selesai tanpa pesan)";
+        }
+
+        String[] lines = newDiff.split("\r?\n");
+        StringBuilder cleanedOutput = new StringBuilder();
+        boolean skippedCommandLine = false;
+
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+
+            if (!skippedCommandLine) {
+                if (command != null && (line.contains(command) || line.endsWith("$ " + command) || line.endsWith("# " + command))) {
+                    skippedCommandLine = true;
+                    continue;
+                }
+            }
+
+            if (i == lines.length - 1) {
+                if (isPromptLine(line)) {
+                    continue;
+                }
+            }
+
+            if (cleanedOutput.length() > 0) {
+                cleanedOutput.append("\n");
+            }
+            cleanedOutput.append(lines[i]);
+        }
+
+        String result = cleanedOutput.toString().trim();
+        return result.isEmpty() ? "(Terminal tidak menghasilkan output teks / selesai tanpa pesan)" : result;
+    }
+
+    private boolean isPromptLine(String line) {
+        if (line == null) return false;
+        String trimmed = line.trim();
+        return trimmed.endsWith("$") || trimmed.endsWith("#") || trimmed.endsWith("~$") || trimmed.endsWith("~#") ||
+               trimmed.equals("$") || trimmed.equals("#");
+    }
+
+    private void openImagePicker() {
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+        intent.setType("image/*");
+        try {
+            startActivityForResult(Intent.createChooser(intent, "Pilih Gambar"), REQUEST_CODE_PICK_IMAGE);
+        } catch (Exception e) {
+            Toast.makeText(this, "Tidak dapat membuka galeri gambar.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void clearAttachedImage() {
+        mPendingAttachedImageBase64 = null;
+        if (mLayoutImagePreview != null) {
+            mLayoutImagePreview.setVisibility(View.GONE);
+        }
+        if (mImgAttachedPreview != null) {
+            mImgAttachedPreview.setImageDrawable(null);
+        }
+    }
+
+    private void handlePickedImage(Uri uri) {
+        try {
+            InputStream inputStream = getContentResolver().openInputStream(uri);
+            Bitmap bitmap = BitmapFactory.decodeStream(inputStream);
+            if (inputStream != null) inputStream.close();
+
+            if (bitmap != null) {
+                ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 80, outputStream);
+                byte[] imageBytes = outputStream.toByteArray();
+                mPendingAttachedImageBase64 = Base64.encodeToString(imageBytes, Base64.NO_WRAP);
+
+                if (mImgAttachedPreview != null) {
+                    mImgAttachedPreview.setImageBitmap(bitmap);
+                }
+                if (mLayoutImagePreview != null) {
+                    mLayoutImagePreview.setVisibility(View.VISIBLE);
+                }
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Gagal memuat gambar: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void sendChatMessage() {
+        if (mEtChatInput == null) return;
+        String prompt = mEtChatInput.getText().toString().trim();
+        String imageBase64ToSend = mPendingAttachedImageBase64;
+
+        if (prompt.isEmpty() && imageBase64ToSend == null) return;
+
+        mEtChatInput.setText("");
+        clearAttachedImage();
+        mAutoFeedbackCount = 0;
+
+        if (mChatAdapter != null) {
+            mChatAdapter.addMessage(new ChatMessage(
+                UUID.randomUUID().toString(),
+                ChatMessage.SENDER_USER,
+                prompt,
+                null,
+                imageBase64ToSend,
+                null,
+                System.currentTimeMillis()
+            ));
+            saveCurrentChatHistory();
+            if (mRvChatMessages != null) {
+                mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
+            }
+        }
+
+        setGeneratingState(true);
+        sendPromptWithAutoRotation(prompt, 0, true);
+    }
+
+    private void sendPromptWithAutoRotation(final String prompt, final int retryCount) {
+        sendPromptWithAutoRotation(prompt, retryCount, true);
+    }
+
+    private void sendPromptWithAutoRotation(final String prompt, final int retryCount, final boolean isDirectUserPrompt) {
+        SharedPreferences prefs = getSharedPreferences("gemini_prefs", MODE_PRIVATE);
+        final String activeModel = prefs.getString("selected_model", GeminiApiClient.CANDIDATE_GEMINI_MODELS[0]);
+
+        if (mChatAdapter != null) {
+            mChatAdapter.showTypingIndicator();
+            if (mRvChatMessages != null) {
+                mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
+            }
+        }
+
+        if (activeModel != null && activeModel.startsWith("[LOCAL]")) {
+            if (mLocalAiApiClient == null) mLocalAiApiClient = new LocalAiApiClient();
+            mLocalAiApiClient.setActiveLocalModel(activeModel);
+
+            List<ChatMessage> history = (mChatAdapter != null) ? mChatAdapter.getMessageList() : new ArrayList<>();
+            mLocalAiApiClient.sendMessage(history, mIsDeviceRooted, new LocalAiApiClient.LocalAiCallback() {
+                @Override
+                public void onSuccess(String responseText, String actionCommand) {
+                    if (mLayoutTerminalStatus != null) {
+                        mLayoutTerminalStatus.setVisibility(View.GONE);
+                    }
+                    if (mChatAdapter != null) {
+                        mChatAdapter.removeTypingIndicator();
+                        mChatAdapter.addMessage(new ChatMessage(
+                            UUID.randomUUID().toString(),
+                            ChatMessage.SENDER_GEMINI,
+                            responseText,
+                            actionCommand,
+                            null,
+                            activeModel,
+                            System.currentTimeMillis()
+                        ));
+                        saveCurrentChatHistory();
+                        if (mRvChatMessages != null) {
+                            mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
+                        }
+                    }
+
+                    if (actionCommand != null && !actionCommand.trim().isEmpty() && mAutoFeedbackCount < 10) {
+                        mAutoFeedbackCount++;
+                        executeTerminalCommand(actionCommand, true);
+                    } else {
+                        collapseTerminalWindow();
+                        setGeneratingState(false);
+                    }
+                }
+
+                @Override
+                public void onError(String errorMessage) {
+                    setGeneratingState(false);
+                    if (mLayoutTerminalStatus != null) {
+                        mLayoutTerminalStatus.setVisibility(View.GONE);
+                    }
+                    if (mChatAdapter != null) {
+                        mChatAdapter.removeTypingIndicator();
+                    }
+                    if (mChatAdapter != null && isDirectUserPrompt) {
+                        mChatAdapter.addMessage(new ChatMessage(
+                            UUID.randomUUID().toString(),
+                            ChatMessage.SENDER_GEMINI,
+                            "⚠️ " + errorMessage,
+                            null,
+                            null,
+                            activeModel,
+                            System.currentTimeMillis()
+                        ));
+                        if (mRvChatMessages != null) {
+                            mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
+                        }
+                    }
+                }
+            });
+            return;
+        }
+
+        String apiKey = ApiKeyManager.getActiveApiKey(this);
+        final List<String> allKeys = ApiKeyManager.getApiKeys(this);
+
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            setGeneratingState(false);
+            if (mChatAdapter != null) {
+                mChatAdapter.removeTypingIndicator();
+            }
+            if (mChatAdapter != null && isDirectUserPrompt) {
+                mChatAdapter.addMessage(new ChatMessage(
+                    UUID.randomUUID().toString(),
+                    ChatMessage.SENDER_GEMINI,
+                    "⚠️ Belum ada API Key Gemini tersimpan. Silakan atur melalui ikon Kunci di kanan atas.",
+                    null,
+                    null,
+                    activeModel,
+                    System.currentTimeMillis()
+                ));
+            }
+            return;
+        }
+
+        if (mGeminiApiClient != null) {
+            List<ChatMessage> history = (mChatAdapter != null) ? mChatAdapter.getMessageList() : new ArrayList<>();
+            mGeminiApiClient.setActiveModel(activeModel);
+            mGeminiApiClient.sendMessage(apiKey, history, mIsDeviceRooted, new GeminiApiClient.GeminiCallback() {
+                @Override
+                public void onSuccess(String responseText, String actionCommand) {
+                    if (mLayoutTerminalStatus != null) {
+                        mLayoutTerminalStatus.setVisibility(View.GONE);
+                    }
+                    if (mChatAdapter != null) {
+                        mChatAdapter.removeTypingIndicator();
+                        mChatAdapter.addMessage(new ChatMessage(
+                            UUID.randomUUID().toString(),
+                            ChatMessage.SENDER_GEMINI,
+                            responseText,
+                            actionCommand,
+                            null,
+                            activeModel,
+                            System.currentTimeMillis()
+                        ));
+                        saveCurrentChatHistory();
+                        if (mRvChatMessages != null) {
+                            mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
+                        }
+                    }
+
+                    if (actionCommand != null && !actionCommand.trim().isEmpty() && mAutoFeedbackCount < 10) {
+                        mAutoFeedbackCount++;
+                        executeTerminalCommand(actionCommand, true);
+                    } else {
+                        collapseTerminalWindow();
+                        setGeneratingState(false);
+                    }
+                }
+
+                @Override
+                public void onError(String errorMessage) {
+                    setGeneratingState(false);
+                    if (mLayoutTerminalStatus != null) {
+                        mLayoutTerminalStatus.setVisibility(View.GONE);
+                    }
+                    if (mChatAdapter != null) {
+                        mChatAdapter.removeTypingIndicator();
+                    }
+                    if ((errorMessage.contains("429") || errorMessage.toLowerCase().contains("quota") || errorMessage.toLowerCase().contains("resource_exhausted"))
+                            && allKeys.size() > 1 && retryCount < allKeys.size() - 1) {
+                        ApiKeyManager.rotateToNextKey(TermuxActivity.this);
+                        Toast.makeText(TermuxActivity.this, "Kuota terlampaui. Otomatis merotasi ke API Key berikutnya...", Toast.LENGTH_SHORT).show();
+                        sendPromptWithAutoRotation(prompt, retryCount + 1, isDirectUserPrompt);
+                        return;
+                    }
+
+                    if (mChatAdapter != null && isDirectUserPrompt) {
+                        mChatAdapter.addMessage(new ChatMessage(
+                            UUID.randomUUID().toString(),
+                            ChatMessage.SENDER_GEMINI,
+                            "⚠️ " + errorMessage,
+                            null,
+                            null,
+                            activeModel,
+                            System.currentTimeMillis()
+                        ));
+                        if (mRvChatMessages != null) {
+                            mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    private void showApiKeyDialog() {
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_api_key, null);
+        final EditText etNewKey = dialogView.findViewById(R.id.et_new_api_key);
+        final Button btnAddKey = dialogView.findViewById(R.id.btn_add_api_key);
+        final RecyclerView rvApiKeys = dialogView.findViewById(R.id.rv_api_keys);
+        final TextView tvStatus = dialogView.findViewById(R.id.tv_active_key_status);
+        final Spinner spinnerGeminiModel = dialogView.findViewById(R.id.spinner_gemini_model);
+
+        final SharedPreferences prefs = getSharedPreferences("gemini_prefs", MODE_PRIVATE);
+        String currentModel = prefs.getString("selected_model", GeminiApiClient.CANDIDATE_GEMINI_MODELS[0]);
+
+        // Setup Gemini Cloud Models
+        if (spinnerGeminiModel != null) {
+            List<String> geminiModels = new ArrayList<>(Arrays.asList(GeminiApiClient.CANDIDATE_GEMINI_MODELS));
+            ArrayAdapter<String> geminiAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, geminiModels);
+            geminiAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            spinnerGeminiModel.setAdapter(geminiAdapter);
+
+            String activeKey = ApiKeyManager.getActiveApiKey(this);
+            if (activeKey != null && !activeKey.trim().isEmpty() && mGeminiApiClient != null) {
+                mGeminiApiClient.fetchAvailableModels(activeKey, new GeminiApiClient.ModelsCallback() {
+                    @Override
+                    public void onModelsLoaded(List<String> models) {
+                        if (models != null && !models.isEmpty()) {
+                            geminiModels.clear();
+                            geminiModels.addAll(models);
+                            geminiAdapter.notifyDataSetChanged();
+
+                            for (int i = 0; i < geminiModels.size(); i++) {
+                                if (geminiModels.get(i).equalsIgnoreCase(currentModel)) {
+                                    spinnerGeminiModel.setSelection(i);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void onError(String error) {}
+                });
+            }
+
+            for (int i = 0; i < geminiModels.size(); i++) {
+                if (geminiModels.get(i).equalsIgnoreCase(currentModel)) {
+                    spinnerGeminiModel.setSelection(i);
+                    break;
+                }
+            }
+
+            spinnerGeminiModel.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override
+                public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                    if (position >= 0 && position < geminiModels.size()) {
+                        String selected = geminiModels.get(position);
+                        prefs.edit().putString("selected_model", selected).apply();
+                    }
+                }
+
+                @Override
+                public void onNothingSelected(AdapterView<?> parent) {}
+            });
+        }
+
+        if (rvApiKeys != null) {
+            rvApiKeys.setLayoutManager(new LinearLayoutManager(this));
+        }
+
+        final ApiKeyAdapter adapter = new ApiKeyAdapter(new ApiKeyAdapter.OnApiKeyActionListener() {
+            @Override
+            public void onSelectKey(int position) {
+                ApiKeyManager.setActiveIndex(TermuxActivity.this, position);
+                if (rvApiKeys != null) {
+                    refreshDialogData(tvStatus, (ApiKeyAdapter) rvApiKeys.getAdapter());
+                }
+            }
+
+            @Override
+            public void onDeleteKey(int position) {
+                ApiKeyManager.removeApiKey(TermuxActivity.this, position);
+                if (rvApiKeys != null) {
+                    refreshDialogData(tvStatus, (ApiKeyAdapter) rvApiKeys.getAdapter());
+                }
+            }
+        });
+
+        if (rvApiKeys != null) {
+            rvApiKeys.setAdapter(adapter);
+            refreshDialogData(tvStatus, adapter);
+        }
+
+        if (btnAddKey != null) {
+            btnAddKey.setOnClickListener(v -> {
+                if (etNewKey == null) return;
+                String newKey = etNewKey.getText().toString().trim();
+                if (newKey.isEmpty()) {
+                    Toast.makeText(this, "Masukkan API Key baru!", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                boolean added = ApiKeyManager.addApiKey(this, newKey);
+                if (added) {
+                    etNewKey.setText("");
+                    Toast.makeText(this, "API Key berhasil ditambahkan!", Toast.LENGTH_SHORT).show();
+                    refreshDialogData(tvStatus, adapter);
+                } else {
+                    Toast.makeText(this, "API Key sudah ada atau tidak valid.", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        new AlertDialog.Builder(this)
+            .setView(dialogView)
+            .setPositiveButton("Tutup", null)
+            .show();
+    }
+
+    private void refreshDialogData(TextView tvStatus, ApiKeyAdapter adapter) {
+        List<String> keys = ApiKeyManager.getApiKeys(this);
+        int activeIndex = ApiKeyManager.getActiveIndex(this);
+        if (adapter != null) {
+            adapter.setKeys(keys, activeIndex);
+        }
+
+        if (tvStatus != null) {
+            if (keys.isEmpty()) {
+                tvStatus.setText("Belum ada API Key tersimpan.");
+            } else {
+                tvStatus.setText("Total: " + keys.size() + " API Key tersimpan (Aktif: Key #" + (activeIndex + 1) + ")");
+            }
+        }
     }
 
     @Override
@@ -512,19 +1553,23 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             mTermuxTerminalViewClient, mTermuxTerminalSessionActivityClient);
 
         final ViewPager terminalToolbarViewPager = getTerminalToolbarViewPager();
-        if (mPreferences.shouldShowTerminalToolbar()) terminalToolbarViewPager.setVisibility(View.VISIBLE);
+        if (terminalToolbarViewPager != null) {
+            terminalToolbarViewPager.setVisibility(View.GONE);
 
-        ViewGroup.LayoutParams layoutParams = terminalToolbarViewPager.getLayoutParams();
-        mTerminalToolbarDefaultHeight = layoutParams.height;
+            ViewGroup.LayoutParams layoutParams = terminalToolbarViewPager.getLayoutParams();
+            if (layoutParams != null) {
+                mTerminalToolbarDefaultHeight = layoutParams.height;
+            }
 
-        setTerminalToolbarHeight();
+            setTerminalToolbarHeight();
 
-        String savedTextInput = null;
-        if (savedInstanceState != null)
-            savedTextInput = savedInstanceState.getString(ARG_TERMINAL_TOOLBAR_TEXT_INPUT);
+            String savedTextInput = null;
+            if (savedInstanceState != null)
+                savedTextInput = savedInstanceState.getString(ARG_TERMINAL_TOOLBAR_TEXT_INPUT);
 
-        terminalToolbarViewPager.setAdapter(new TerminalToolbarViewPager.PageAdapter(this, savedTextInput));
-        terminalToolbarViewPager.addOnPageChangeListener(new TerminalToolbarViewPager.OnPageChangeListener(this, terminalToolbarViewPager));
+            terminalToolbarViewPager.setAdapter(new TerminalToolbarViewPager.PageAdapter(this, savedTextInput));
+            terminalToolbarViewPager.addOnPageChangeListener(new TerminalToolbarViewPager.OnPageChangeListener(this, terminalToolbarViewPager));
+        }
     }
 
     private void setTerminalToolbarHeight() {
@@ -604,6 +1649,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         if (getDrawer().isDrawerOpen(Gravity.LEFT)) {
             getDrawer().closeDrawers();
         } else {
+            super.onBackPressed();
             finishActivityIfNotFinishing();
         }
     }
@@ -795,6 +1841,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         Logger.logVerbose(LOG_TAG, "onActivityResult: requestCode: " + requestCode + ", resultCode: "  + resultCode + ", data: "  + IntentUtils.getIntentString(data));
         if (requestCode == PermissionUtils.REQUEST_GRANT_STORAGE_PERMISSION) {
             requestStoragePermission(true);
+        } else if (requestCode == REQUEST_CODE_PICK_IMAGE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            handlePickedImage(data.getData());
         }
     }
 

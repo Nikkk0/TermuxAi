@@ -166,6 +166,13 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
     }
 
     @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        super.onTaskRemoved(rootIntent);
+        Logger.logDebug(LOG_TAG, "onTaskRemoved: App task removed from recent apps");
+        actionStopService();
+    }
+
+    @Override
     public void onDestroy() {
         Logger.logVerbose(LOG_TAG, "onDestroy");
 

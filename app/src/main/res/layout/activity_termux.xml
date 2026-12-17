@@ -4,58 +4,415 @@
     android:id="@+id/activity_termux_root_view"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:fitsSystemWindows="true">
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
 
     <RelativeLayout
         android:id="@+id/activity_termux_root_relative_layout"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:layout_marginHorizontal="3dp"
-        android:layout_marginVertical="0dp"
-        android:orientation="vertical">
+        android:background="#F8FAFC">
 
-        <androidx.drawerlayout.widget.DrawerLayout
-            android:id="@+id/drawer_layout"
+        <!-- Main Gemini Chat Layout -->
+        <LinearLayout
+            android:id="@+id/layout_chat_main"
             android:layout_width="match_parent"
+            android:layout_height="match_parent"
             android:layout_alignParentTop="true"
             android:layout_above="@+id/terminal_toolbar_view_pager"
-            android:layout_height="match_parent">
+            android:orientation="vertical">
 
-            <com.termux.view.TerminalView
-                android:id="@+id/terminal_view"
+            <!-- Top Header Bar -->
+            <LinearLayout
+                android:id="@+id/top_bar_gemini"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:background="#0288D1"
+                android:elevation="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:contentDescription="Gemini Sparkle"
+                    android:src="@drawable/ic_gemini" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="TermuxAi - Gemini"
+                        android:textColor="#FFFFFF"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_connection_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Terhubung dengan Gemini API"
+                        android:textColor="#B3E5FC"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <ImageButton
+                    android:id="@+id/btn_api_key"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="API Key"
+                    android:padding="6dp"
+                    android:src="@drawable/ic_key"
+                    app:tint="#FFFFFF" />
+
+                <ImageButton
+                    android:id="@+id/btn_clear_chat"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="4dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Clear Chat"
+                    android:padding="6dp"
+                    android:src="@drawable/ic_delete"
+                    app:tint="#FFFFFF" />
+            </LinearLayout>
+
+            <!-- Terminal Live Execution Status Bar -->
+            <LinearLayout
+                android:id="@+id/layout_terminal_status"
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:background="#0F172A"
+                android:elevation="2dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <ProgressBar
+                    android:id="@+id/pb_terminal_running"
+                    style="?android:attr/progressBarStyleSmall"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:indeterminateTint="#00E676" />
+
+                <TextView
+                    android:id="@+id/tv_terminal_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="#00E676"
+                    android:textSize="12sp"
+                    tools:text="⏳ Terminal sedang mengeksekusi perintah..." />
+            </LinearLayout>
+
+            <!-- Chat Messages RecyclerView -->
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rv_chat_messages"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:paddingTop="52dp"
+                android:paddingBottom="8dp"
+                tools:listitem="@layout/item_chat_gemini" />
+
+            <!-- Chat Input Bottom Bar -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="#FFFFFF"
+                android:elevation="8dp"
+                android:orientation="vertical">
+
+                <!-- Image Attachment Preview Box -->
+                <RelativeLayout
+                    android:id="@+id/layout_image_preview"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginTop="8dp"
+                    android:visibility="gone"
+                    tools:visibility="visible">
+
+                    <ImageView
+                        android:id="@+id/img_attached_preview"
+                        android:layout_width="64dp"
+                        android:layout_height="64dp"
+                        android:scaleType="centerCrop" />
+
+                    <ImageButton
+                        android:id="@+id/btn_remove_attached_image"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_alignTop="@id/img_attached_preview"
+                        android:layout_alignEnd="@id/img_attached_preview"
+                        android:background="@null"
+                        android:contentDescription="Remove Image"
+                        android:src="@drawable/ic_remove_image" />
+                </RelativeLayout>
+
+                <!-- Input Row -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp">
+
+                    <ImageButton
+                        android:id="@+id/btn_attach_image"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="Attach Image"
+                        android:padding="7dp"
+                        android:src="@drawable/ic_attach_image"
+                        app:tint="#64748B" />
+
+                    <EditText
+                        android:id="@+id/et_chat_input"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_input_field"
+                        android:hint="Ketik pesan ke Gemini..."
+                        android:imeOptions="actionSend"
+                        android:inputType="textCapSentences|textMultiLine"
+                        android:maxLines="3"
+                        android:paddingHorizontal="16dp"
+                        android:textColor="#1E293B"
+                        android:textColorHint="#94A3B8"
+                        android:textSize="14sp" />
+
+                    <ImageButton
+                        android:id="@+id/btn_send_chat"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_send_button"
+                        android:contentDescription="Send"
+                        android:elevation="2dp"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_send"
+                        app:tint="#1E293B" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Floating Live Terminal Shell Window Overlay -->
+        <androidx.cardview.widget.CardView
+            android:id="@+id/card_floating_terminal"
+            android:layout_width="match_parent"
+            android:layout_height="360dp"
+            android:layout_alignParentTop="true"
+            android:layout_centerHorizontal="true"
+            android:layout_marginHorizontal="10dp"
+            android:layout_marginTop="64dp"
+            android:visibility="visible"
+            app:cardBackgroundColor="#121212"
+            app:cardCornerRadius="14dp"
+            app:cardElevation="16dp">
+
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:defaultFocusHighlightEnabled="false"
-                android:focusableInTouchMode="true"
-                android:scrollbarThumbVertical="@drawable/terminal_scroll_shape"
-                android:scrollbars="vertical"
-                tools:ignore="UnusedAttribute" />
+                android:orientation="vertical">
+
+                <!-- Floating Window Header Bar -->
+                <RelativeLayout
+                    android:id="@+id/header_floating_terminal"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:background="#1E1E1E"
+                    android:paddingHorizontal="10dp">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_centerVertical="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="Terminal Icon"
+                            android:src="@drawable/ic_floating_terminal"
+                            app:tint="#00E676" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="Termux"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_alignParentEnd="true"
+                        android:layout_centerVertical="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btn_terminal_ctrl_c"
+                            android:layout_width="wrap_content"
+                            android:layout_height="26dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="@drawable/bg_chip_command"
+                            android:minWidth="32dp"
+                            android:paddingHorizontal="8dp"
+                            android:text="^C"
+                            android:textColor="#FF5252"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <ImageButton
+                            android:id="@+id/btn_terminal_maximize"
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="Maximize"
+                            android:padding="4dp"
+                            android:src="@drawable/ic_maximize"
+                            app:tint="#B0BEC5" />
+
+                        <ImageButton
+                            android:id="@+id/btn_terminal_minimize"
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:layout_marginStart="2dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="Minimize"
+                            android:padding="4dp"
+                            android:src="@drawable/ic_minimize"
+                            app:tint="#B0BEC5" />
+
+                        <ImageButton
+                            android:id="@+id/btn_terminal_close"
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:layout_marginStart="2dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="Close"
+                            android:padding="4dp"
+                            android:src="@drawable/ic_close"
+                            app:tint="#FF5252" />
+                    </LinearLayout>
+                </RelativeLayout>
+
+                <!-- Live Terminal Session View -->
+                <com.termux.view.TerminalView
+                    android:id="@+id/terminal_view"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:defaultFocusHighlightEnabled="false"
+                    android:focusableInTouchMode="true"
+                    android:scrollbarThumbVertical="@drawable/terminal_scroll_shape"
+                    android:scrollbars="vertical"
+                    tools:ignore="UnusedAttribute" />
+
+                <!-- Terminal Command Input Bar -->
+                <LinearLayout
+                    android:id="@+id/layout_shell_input_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="#161616"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="6dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:text="#"
+                        android:textColor="#00E676"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <EditText
+                        android:id="@+id/et_shell_input"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_shell_input"
+                        android:hint="Ketik perintah shell..."
+                        android:imeOptions="actionSend"
+                        android:inputType="textNoSuggestions"
+                        android:paddingHorizontal="12dp"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#757575"
+                        android:textSize="13sp" />
+
+                    <ImageButton
+                        android:id="@+id/btn_send_shell"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/bg_send_button"
+                        android:contentDescription="Send Command"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_send"
+                        app:tint="#121212" />
+                </LinearLayout>
+
+            </LinearLayout>
+        </androidx.cardview.widget.CardView>
+
+        <!-- Drawer Layout for Termux Session Drawer (Kept intact for full functionality) -->
+        <androidx.drawerlayout.widget.DrawerLayout
+            android:id="@+id/drawer_layout"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:visibility="gone">
 
             <LinearLayout
                 android:id="@+id/left_drawer"
                 android:layout_width="240dp"
                 android:layout_height="match_parent"
                 android:layout_gravity="start"
+                android:background="?attr/termuxActivityDrawerBackground"
                 android:choiceMode="singleChoice"
+                android:descendantFocusability="blocksDescendants"
                 android:divider="@android:color/transparent"
                 android:dividerHeight="0dp"
-                android:descendantFocusability="blocksDescendants"
-                android:orientation="vertical"
-                android:background="?attr/termuxActivityDrawerBackground">
+                android:orientation="vertical">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
+
                     <ImageButton
                         android:id="@+id/settings_button"
                         android:layout_width="40dp"
                         android:layout_height="40dp"
-                        android:src="@drawable/ic_settings"
                         android:background="@null"
                         android:contentDescription="@string/action_open_settings"
+                        android:src="@drawable/ic_settings"
                         app:tint="?attr/termuxActivityDrawerImageTint" />
                 </LinearLayout>
 
@@ -96,11 +453,11 @@
 
         <androidx.viewpager.widget.ViewPager
             android:id="@+id/terminal_toolbar_view_pager"
-            android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="37.5dp"
+            android:layout_alignParentBottom="true"
             android:background="@color/black"
-            android:layout_alignParentBottom="true" />
+            android:visibility="gone" />
 
     </RelativeLayout>
 
