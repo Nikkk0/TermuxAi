@@ -121,4 +121,13 @@ public class ApiKeyManager {
         if (key == null || key.length() <= 8) return "••••••••";
         return key.substring(0, 6) + "..." + key.substring(key.length() - 4);
     }
+
+    public static String getKeyProviderTag(String key) {
+        if (key == null || key.trim().isEmpty()) return "☁️ Gemini";
+        String trimmed = key.trim();
+        if (trimmed.startsWith("tp-") || trimmed.startsWith("sk-")) {
+            return "⚡ Mimo";
+        }
+        return "☁️ Gemini";
+    }
 }

@@ -56,14 +56,28 @@ public class ApiKeyAdapter extends RecyclerView.Adapter<ApiKeyAdapter.ViewHolder
         holder.tvMaskedKey.setText((position + 1) + ". " + ApiKeyManager.maskApiKey(rawKey));
         holder.rbSelectKey.setChecked(isActive);
 
+        if (holder.tvProviderBadge != null) {
+            String tag = ApiKeyManager.getKeyProviderTag(rawKey);
+            holder.tvProviderBadge.setText(tag);
+            if (tag.contains("Mimo")) {
+                holder.tvProviderBadge.setBackgroundResource(R.drawable.bg_badge_mimo);
+                holder.tvProviderBadge.setTextColor(0xFF059669);
+            } else {
+                holder.tvProviderBadge.setBackgroundResource(R.drawable.bg_badge_gemini);
+                holder.tvProviderBadge.setTextColor(0xFF0284C7);
+            }
+        }
+
         if (isActive) {
             holder.itemView.setBackgroundColor(0xFFE0F2FE); // light blue accent tint
             holder.tvMaskedKey.setTypeface(null, Typeface.BOLD);
             holder.tvMaskedKey.setTextColor(0xFF0284C7);
+            holder.rbSelectKey.setChecked(true);
         } else {
             holder.itemView.setBackgroundColor(0xFFFFFFFF);
             holder.tvMaskedKey.setTypeface(null, Typeface.NORMAL);
             holder.tvMaskedKey.setTextColor(0xFF1E293B);
+            holder.rbSelectKey.setChecked(false);
         }
 
         holder.itemView.setOnClickListener(v -> {
@@ -93,12 +107,14 @@ public class ApiKeyAdapter extends RecyclerView.Adapter<ApiKeyAdapter.ViewHolder
     static class ViewHolder extends RecyclerView.ViewHolder {
         final RadioButton rbSelectKey;
         final TextView tvMaskedKey;
+        final TextView tvProviderBadge;
         final ImageButton btnDeleteKey;
 
         public ViewHolder(@NonNull View itemView) {
             super(itemView);
             rbSelectKey = itemView.findViewById(R.id.rb_select_key);
             tvMaskedKey = itemView.findViewById(R.id.tv_masked_key);
+            tvProviderBadge = itemView.findViewById(R.id.tv_provider_badge);
             btnDeleteKey = itemView.findViewById(R.id.btn_delete_key);
         }
     }

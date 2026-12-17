@@ -5,8 +5,8 @@
     android:layout_height="wrap_content"
     android:gravity="start"
     android:orientation="horizontal"
-    android:paddingHorizontal="8dp"
-    android:paddingVertical="4dp">
+    android:paddingHorizontal="12dp"
+    android:paddingVertical="3dp">
 
     <ImageView
         android:layout_width="32dp"
@@ -14,14 +14,15 @@
         android:layout_gravity="top"
         android:layout_marginTop="2dp"
         android:layout_marginEnd="6dp"
-        android:contentDescription="Gemini"
+        android:contentDescription="AI Assistant"
         android:src="@drawable/ic_gemini" />
 
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="48dp"
+        android:layout_marginEnd="44dp"
         android:background="@drawable/bg_chat_gemini"
+        android:elevation="1dp"
         android:orientation="vertical"
         android:paddingHorizontal="14dp"
         android:paddingVertical="10dp">
@@ -31,8 +32,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="4dp"
-            android:textColor="#0288D1"
-            android:textSize="11sp"
+            android:textColor="#0284C7"
+            android:textSize="11.5sp"
             android:textStyle="bold"
             tools:text="✨ gemini-1.5-flash" />
 
@@ -40,8 +41,10 @@
             android:id="@+id/tv_gemini_message"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="#263238"
-            android:textSize="14sp"
+            android:lineSpacingExtra="3dp"
+            android:textColor="#1E293B"
+            android:textIsSelectable="true"
+            android:textSize="14.5sp"
             tools:text="Mari kita periksa langsung apakah aplikasi Netflix terpasang..." />
 
         <LinearLayout

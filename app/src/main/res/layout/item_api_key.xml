@@ -4,7 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginVertical="3dp"
+    android:layout_marginVertical="2.5dp"
     android:clickable="true"
     android:focusable="true"
     android:foreground="?attr/selectableItemBackground"
@@ -17,13 +17,16 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="8dp"
-        android:paddingVertical="8dp">
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="7dp">
 
         <RadioButton
             android:id="@+id/rb_select_key"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:buttonTint="#0284C7"
             android:clickable="false"
             android:focusable="false" />
 
@@ -32,20 +35,35 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:layout_marginEnd="8dp"
+            android:layout_marginEnd="6dp"
             android:layout_weight="1"
+            android:ellipsize="middle"
             android:fontFamily="monospace"
+            android:singleLine="true"
             android:textColor="#1E293B"
-            android:textSize="13sp"
+            android:textSize="12.5sp"
             tools:text="1. AIzaSyD...X9A1" />
+
+        <TextView
+            android:id="@+id/tv_provider_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_badge_gemini"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="2dp"
+            android:textColor="#0284C7"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            tools:text="☁️ Gemini" />
 
         <ImageButton
             android:id="@+id/btn_delete_key"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Delete API Key"
-            android:padding="6dp"
+            android:padding="4dp"
             android:src="@drawable/ic_delete"
             app:tint="#EF4444" />
 

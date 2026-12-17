@@ -78,12 +78,14 @@ import androidx.cardview.widget.CardView;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import android.content.res.ColorStateList;
+import android.graphics.Typeface;
 import android.util.Log;
 import com.termux.app.adapters.ApiKeyAdapter;
 import com.termux.app.adapters.ChatAdapter;
 import com.termux.app.api.gemini.ApiKeyManager;
 import com.termux.app.api.gemini.GeminiApiClient;
 import com.termux.app.api.local.LocalAiApiClient;
+import com.termux.app.api.openai.OpenAiApiClient;
 import com.termux.app.models.ChatMessage;
 import com.termux.app.storage.ChatHistoryStorage;
 
@@ -208,9 +210,10 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     private LinearLayout mLayoutTerminalStatus;
     private TextView mTvTerminalStatus;
     private boolean mIsGeneratingResponse = false;
-    private Button mBtnTerminalCtrlC;
+    private View mBtnTerminalCtrlC;
     private boolean mIsDeviceRooted = false;
     private LocalAiApiClient mLocalAiApiClient;
+    private OpenAiApiClient mOpenAiApiClient;
 
     private String mExecutingCommand = "";
     private final Handler mTerminalHandler = new Handler(Looper.getMainLooper());
@@ -509,6 +512,28 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         } catch (Exception ignored) {}
     }
 
+    private void updateHeaderTitle(String modelName) {
+        TextView tvHeader = findViewById(R.id.tv_header_title);
+        TextView tvStatus = findViewById(R.id.tv_connection_status);
+
+        if (tvHeader != null) {
+            String name = (modelName != null && !modelName.trim().isEmpty()) ? modelName.trim() : "Gemini";
+            tvHeader.setText("TermuxAi – " + name);
+        }
+
+        if (tvStatus != null) {
+            String key = ApiKeyManager.getActiveApiKey(this);
+            String provider = ApiKeyManager.getKeyProviderTag(key);
+            if (modelName != null && (modelName.contains("mimo") || modelName.contains("gpt") || modelName.contains("deepseek"))) {
+                tvStatus.setText("Terhubung dengan " + provider + " API");
+            } else if (modelName != null && modelName.startsWith("[LOCAL]")) {
+                tvStatus.setText("Terhubung dengan Local AI Offline");
+            } else {
+                tvStatus.setText("Terhubung dengan " + provider + " API");
+            }
+        }
+    }
+
     private void setupGeminiAndTerminalChatUI() {
         silenceTerminalWelcomeMOTD();
         checkDeviceRootStatus();
@@ -536,6 +561,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         SharedPreferences prefs = getSharedPreferences("gemini_prefs", MODE_PRIVATE);
         String savedModel = prefs.getString("selected_model", GeminiApiClient.CANDIDATE_GEMINI_MODELS[0]);
         mGeminiApiClient.setActiveModel(savedModel);
+        updateHeaderTitle(savedModel);
 
         mLayoutTerminalStatus = findViewById(R.id.layout_terminal_status);
         mTvTerminalStatus = findViewById(R.id.tv_terminal_status);
@@ -636,6 +662,17 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         mBtnTerminalClose = findViewById(R.id.btn_terminal_close);
         mBtnTerminalCtrlC = findViewById(R.id.btn_terminal_ctrl_c);
 
+        ImageButton btnToggleExtraKeys = findViewById(R.id.btn_toggle_extra_keys);
+        if (btnToggleExtraKeys != null) {
+            btnToggleExtraKeys.setOnClickListener(v -> {
+                ViewPager pager = getTerminalToolbarViewPager();
+                if (pager != null) {
+                    boolean show = (pager.getVisibility() != View.VISIBLE);
+                    setTerminalToolbarVisibility(show);
+                }
+            });
+        }
+
         if (mBtnTerminalCtrlC != null) {
             mBtnTerminalCtrlC.setOnClickListener(v -> {
                 TerminalSession session = getCurrentSession();
@@ -706,8 +743,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         }
 
         if (mTerminalView != null) {
-            // Set terminal font size to match app text size (13sp/dp)
-            mTerminalView.setTextSize(13);
+            // Ukuran huruf lebih besar dan tegas (17sp) dengan gaya font Monospace Modern
+            mTerminalView.setTextSize(17);
+            mTerminalView.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
 
             mTerminalView.setOnFocusChangeListener((v, hasFocus) -> {
                 if (hasFocus) {
@@ -731,7 +769,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         params.height = (int) (360 * getResources().getDisplayMetrics().density);
         mIsTerminalMinimized = false;
         mCardFloatingTerminal.setLayoutParams(params);
-        setTerminalToolbarVisibility(true);
     }
 
     public void collapseTerminalWindow() {
@@ -781,7 +818,70 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             sanitized = sanitized + "'";
         }
 
+        int openParen = 0;
+        int closeParen = 0;
+        for (int i = 0; i < sanitized.length(); i++) {
+            char c = sanitized.charAt(i);
+            if (c == '(') openParen++;
+            else if (c == ')') closeParen++;
+        }
+        while (openParen > closeParen) {
+            sanitized = sanitized + ")";
+            closeParen++;
+        }
+
         return sanitized;
+    }
+
+    private List<String> parseSubCommandsSmartly(String sanitizedCommand) {
+        List<String> list = new ArrayList<>();
+        if (sanitizedCommand == null || sanitizedCommand.trim().isEmpty()) return list;
+
+        String lower = sanitizedCommand.toLowerCase();
+        boolean hasLoopOrBlock = lower.contains("for ") || lower.contains("if ") ||
+                                 lower.contains("while ") || lower.contains("until ") ||
+                                 lower.startsWith("su ") || lower.startsWith("su -") ||
+                                 lower.contains("su -c") || lower.contains("sh -c");
+
+        if (hasLoopOrBlock) {
+            list.add(sanitizedCommand.trim());
+            return list;
+        }
+
+        StringBuilder current = new StringBuilder();
+        boolean inDoubleQuote = false;
+        boolean inSingleQuote = false;
+
+        for (int i = 0; i < sanitizedCommand.length(); i++) {
+            char c = sanitizedCommand.charAt(i);
+
+            if (c == '"' && !inSingleQuote && (i == 0 || sanitizedCommand.charAt(i - 1) != '\\')) {
+                inDoubleQuote = !inDoubleQuote;
+                current.append(c);
+            } else if (c == '\'' && !inDoubleQuote && (i == 0 || sanitizedCommand.charAt(i - 1) != '\\')) {
+                inSingleQuote = !inSingleQuote;
+                current.append(c);
+            } else if (!inDoubleQuote && !inSingleQuote && (c == ';' || c == '\n' || c == '\r')) {
+                if (current.length() > 0 && !current.toString().trim().isEmpty()) {
+                    list.add(current.toString().trim());
+                }
+                current.setLength(0);
+            } else if (!inDoubleQuote && !inSingleQuote && c == '&' && i + 1 < sanitizedCommand.length() && sanitizedCommand.charAt(i + 1) == '&') {
+                if (current.length() > 0 && !current.toString().trim().isEmpty()) {
+                    list.add(current.toString().trim());
+                }
+                current.setLength(0);
+                i++;
+            } else {
+                current.append(c);
+            }
+        }
+
+        if (current.length() > 0 && !current.toString().trim().isEmpty()) {
+            list.add(current.toString().trim());
+        }
+
+        return list;
     }
 
     public void executeTerminalCommand(String command) {
@@ -804,13 +904,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                 return;
             }
 
-            String[] parts = sanitized.split("\\s*(&&|;|\r?\n)\\s*");
             mPendingSubCommands.clear();
-            for (String p : parts) {
-                if (p != null && !p.trim().isEmpty()) {
-                    mPendingSubCommands.add(p.trim());
-                }
-            }
+            mPendingSubCommands.addAll(parseSubCommandsSmartly(sanitized));
 
             if (mPendingSubCommands.isEmpty()) return;
 
@@ -1025,7 +1120,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         final String activeModel = prefs.getString("selected_model", GeminiApiClient.CANDIDATE_GEMINI_MODELS[0]);
 
         if (mChatAdapter != null) {
-            mChatAdapter.showTypingIndicator();
+            mChatAdapter.showTypingIndicator(activeModel);
             if (mRvChatMessages != null) {
                 mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
             }
@@ -1108,13 +1203,87 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                 mChatAdapter.addMessage(new ChatMessage(
                     UUID.randomUUID().toString(),
                     ChatMessage.SENDER_GEMINI,
-                    "⚠️ Belum ada API Key Gemini tersimpan. Silakan atur melalui ikon Kunci di kanan atas.",
+                    "⚠️ Belum ada API Key tersimpan. Silakan atur melalui ikon Kunci di kanan atas.",
                     null,
                     null,
                     activeModel,
                     System.currentTimeMillis()
                 ));
             }
+            return;
+        }
+
+        // Custom OpenAI / Xiaomi Mimo API Flow (Keys starting with tp- or sk-)
+        if (apiKey.startsWith("tp-") || apiKey.startsWith("sk-")) {
+            if (mOpenAiApiClient == null) mOpenAiApiClient = new OpenAiApiClient();
+            mOpenAiApiClient.setActiveModel(activeModel);
+
+            List<ChatMessage> history = (mChatAdapter != null) ? mChatAdapter.getMessageList() : new ArrayList<>();
+            mOpenAiApiClient.sendMessage(apiKey, history, mIsDeviceRooted, new OpenAiApiClient.OpenAiCallback() {
+                @Override
+                public void onSuccess(String responseText, String actionCommand) {
+                    if (mLayoutTerminalStatus != null) {
+                        mLayoutTerminalStatus.setVisibility(View.GONE);
+                    }
+                    if (mChatAdapter != null) {
+                        mChatAdapter.removeTypingIndicator();
+                        mChatAdapter.addMessage(new ChatMessage(
+                            UUID.randomUUID().toString(),
+                            ChatMessage.SENDER_GEMINI,
+                            responseText,
+                            actionCommand,
+                            null,
+                            activeModel,
+                            System.currentTimeMillis()
+                        ));
+                        saveCurrentChatHistory();
+                        if (mRvChatMessages != null) {
+                            mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
+                        }
+                    }
+
+                    if (actionCommand != null && !actionCommand.trim().isEmpty() && mAutoFeedbackCount < 10) {
+                        mAutoFeedbackCount++;
+                        executeTerminalCommand(actionCommand, true);
+                    } else {
+                        collapseTerminalWindow();
+                        setGeneratingState(false);
+                    }
+                }
+
+                @Override
+                public void onError(String errorMessage) {
+                    setGeneratingState(false);
+                    if (mLayoutTerminalStatus != null) {
+                        mLayoutTerminalStatus.setVisibility(View.GONE);
+                    }
+                    if (mChatAdapter != null) {
+                        mChatAdapter.removeTypingIndicator();
+                    }
+                    if ((errorMessage.contains("429") || errorMessage.toLowerCase().contains("quota") || errorMessage.toLowerCase().contains("resource_exhausted"))
+                            && allKeys.size() > 1 && retryCount < allKeys.size() - 1) {
+                        ApiKeyManager.rotateToNextKey(TermuxActivity.this);
+                        Toast.makeText(TermuxActivity.this, "Kuota terlampaui. Otomatis merotasi ke API Key berikutnya...", Toast.LENGTH_SHORT).show();
+                        sendPromptWithAutoRotation(prompt, retryCount + 1, isDirectUserPrompt);
+                        return;
+                    }
+
+                    if (mChatAdapter != null && isDirectUserPrompt) {
+                        mChatAdapter.addMessage(new ChatMessage(
+                            UUID.randomUUID().toString(),
+                            ChatMessage.SENDER_GEMINI,
+                            "⚠️ " + errorMessage,
+                            null,
+                            null,
+                            activeModel,
+                            System.currentTimeMillis()
+                        ));
+                        if (mRvChatMessages != null) {
+                            mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
+                        }
+                    }
+                }
+            });
             return;
         }
 
@@ -1198,41 +1367,74 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         final Spinner spinnerGeminiModel = dialogView.findViewById(R.id.spinner_gemini_model);
 
         final SharedPreferences prefs = getSharedPreferences("gemini_prefs", MODE_PRIVATE);
-        String currentModel = prefs.getString("selected_model", GeminiApiClient.CANDIDATE_GEMINI_MODELS[0]);
 
-        // Setup Gemini Cloud Models
+        // Setup Dynamic Models (Gemini / Xiaomi Mimo / Custom)
         if (spinnerGeminiModel != null) {
-            List<String> geminiModels = new ArrayList<>(Arrays.asList(GeminiApiClient.CANDIDATE_GEMINI_MODELS));
-            ArrayAdapter<String> geminiAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, geminiModels);
-            geminiAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-            spinnerGeminiModel.setAdapter(geminiAdapter);
-
             String activeKey = ApiKeyManager.getActiveApiKey(this);
-            if (activeKey != null && !activeKey.trim().isEmpty() && mGeminiApiClient != null) {
-                mGeminiApiClient.fetchAvailableModels(activeKey, new GeminiApiClient.ModelsCallback() {
-                    @Override
-                    public void onModelsLoaded(List<String> models) {
-                        if (models != null && !models.isEmpty()) {
-                            geminiModels.clear();
-                            geminiModels.addAll(models);
-                            geminiAdapter.notifyDataSetChanged();
+            boolean isCustomApi = (activeKey != null && (activeKey.startsWith("tp-") || activeKey.startsWith("sk-")));
 
-                            for (int i = 0; i < geminiModels.size(); i++) {
-                                if (geminiModels.get(i).equalsIgnoreCase(currentModel)) {
-                                    spinnerGeminiModel.setSelection(i);
-                                    break;
+            List<String> availableModelsList = new ArrayList<>();
+            if (isCustomApi) {
+                availableModelsList.addAll(Arrays.asList(OpenAiApiClient.CANDIDATE_OPENAI_MODELS));
+            } else {
+                availableModelsList.addAll(Arrays.asList(GeminiApiClient.CANDIDATE_GEMINI_MODELS));
+            }
+
+            ArrayAdapter<String> modelAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, availableModelsList);
+            modelAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            spinnerGeminiModel.setAdapter(modelAdapter);
+
+            String currentModel = prefs.getString("selected_model", availableModelsList.get(0));
+
+            if (activeKey != null && !activeKey.trim().isEmpty()) {
+                if (isCustomApi) {
+                    if (mOpenAiApiClient == null) mOpenAiApiClient = new OpenAiApiClient();
+                    mOpenAiApiClient.fetchAvailableModels(activeKey, new OpenAiApiClient.OpenAiModelsCallback() {
+                        @Override
+                        public void onModelsLoaded(List<String> models) {
+                            if (models != null && !models.isEmpty()) {
+                                availableModelsList.clear();
+                                availableModelsList.addAll(models);
+                                modelAdapter.notifyDataSetChanged();
+
+                                for (int i = 0; i < availableModelsList.size(); i++) {
+                                    if (availableModelsList.get(i).equalsIgnoreCase(currentModel)) {
+                                        spinnerGeminiModel.setSelection(i);
+                                        break;
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    @Override
-                    public void onError(String error) {}
-                });
+                        @Override
+                        public void onError(String error) {}
+                    });
+                } else if (mGeminiApiClient != null) {
+                    mGeminiApiClient.fetchAvailableModels(activeKey, new GeminiApiClient.ModelsCallback() {
+                        @Override
+                        public void onModelsLoaded(List<String> models) {
+                            if (models != null && !models.isEmpty()) {
+                                availableModelsList.clear();
+                                availableModelsList.addAll(models);
+                                modelAdapter.notifyDataSetChanged();
+
+                                for (int i = 0; i < availableModelsList.size(); i++) {
+                                    if (availableModelsList.get(i).equalsIgnoreCase(currentModel)) {
+                                        spinnerGeminiModel.setSelection(i);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+
+                        @Override
+                        public void onError(String error) {}
+                    });
+                }
             }
 
-            for (int i = 0; i < geminiModels.size(); i++) {
-                if (geminiModels.get(i).equalsIgnoreCase(currentModel)) {
+            for (int i = 0; i < availableModelsList.size(); i++) {
+                if (availableModelsList.get(i).equalsIgnoreCase(currentModel)) {
                     spinnerGeminiModel.setSelection(i);
                     break;
                 }
@@ -1241,9 +1443,10 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             spinnerGeminiModel.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                 @Override
                 public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                    if (position >= 0 && position < geminiModels.size()) {
-                        String selected = geminiModels.get(position);
+                    if (position >= 0 && position < availableModelsList.size()) {
+                        String selected = availableModelsList.get(position);
                         prefs.edit().putString("selected_model", selected).apply();
+                        updateHeaderTitle(selected);
                     }
                 }
 

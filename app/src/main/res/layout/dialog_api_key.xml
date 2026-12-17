@@ -6,118 +6,119 @@
     android:layout_height="wrap_content"
     android:background="#FFFFFF"
     android:orientation="vertical"
-    android:padding="24dp">
+    android:padding="16dp">
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="🔑 Kelola API Key &amp; Model Gemini"
+        android:text="🔑 Pengaturan Model &amp; API Key"
         android:textColor="#0F172A"
-        android:textSize="18sp"
+        android:textSize="16sp"
         android:textStyle="bold" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:text="Tambahkan beberapa API Key dari Google AI Studio. Sistem akan merotasi otomatis jika kuota habis."
+        android:layout_marginTop="2dp"
+        android:text="Mendukung Gemini (AIzaSy...) &amp; Mimo (tp-...). Rotasi otomatis saat kuota limit."
         android:textColor="#64748B"
-        android:textSize="13sp" />
+        android:textSize="12sp" />
 
-    <!-- Model Selector -->
+    <!-- Model Selector Section -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="Pilih Model Gemini AI:"
-        android:textColor="#1E293B"
-        android:textSize="13sp"
+        android:layout_marginTop="10dp"
+        android:text="Model AI Aktif:"
+        android:textColor="#334155"
+        android:textSize="12sp"
         android:textStyle="bold" />
 
     <Spinner
         android:id="@+id/spinner_gemini_model"
         android:layout_width="match_parent"
-        android:layout_height="46dp"
-        android:layout_marginTop="6dp"
+        android:layout_height="40dp"
+        android:layout_marginTop="4dp"
         android:background="@drawable/bg_input_field"
-        android:paddingHorizontal="12dp" />
+        android:paddingHorizontal="10dp" />
 
+    <!-- Add API Key Section -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="Tambah API Key dari Google AI Studio:"
-        android:textColor="#1E293B"
-        android:textSize="13sp"
+        android:layout_marginTop="10dp"
+        android:text="Tambah API Key Baru:"
+        android:textColor="#334155"
+        android:textSize="12sp"
         android:textStyle="bold" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="4dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <EditText
             android:id="@+id/et_new_api_key"
             android:layout_width="0dp"
-            android:layout_height="46dp"
+            android:layout_height="40dp"
             android:layout_weight="1"
             android:background="@drawable/bg_input_field"
-            android:hint="Masukkan API Key (AIzaSy...)"
+            android:hint="Tempelkan API Key di sini..."
             android:inputType="textPassword"
             android:maxLines="1"
-            android:paddingHorizontal="14dp"
+            android:paddingHorizontal="12dp"
             android:textColor="#1E293B"
             android:textColorHint="#94A3B8"
-            android:textSize="13sp" />
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/btn_add_api_key"
             android:layout_width="wrap_content"
-            android:layout_height="46dp"
-            android:layout_marginStart="8dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
             android:backgroundTint="#0288D1"
+            android:minWidth="72dp"
+            android:paddingHorizontal="12dp"
             android:text="+ Tambah"
             android:textColor="#FFFFFF"
-            android:textSize="13sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
+    <!-- API Key List Section -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="10dp"
         android:text="Daftar API Key Tersimpan:"
-        android:textColor="#1E293B"
-        android:textSize="13sp"
+        android:textColor="#334155"
+        android:textSize="12sp"
         android:textStyle="bold" />
 
-    <!-- List Container Card -->
-    <androidx.cardview.widget.CardView
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="140dp"
-        android:layout_marginTop="6dp"
-        android:elevation="0dp"
-        app:cardBackgroundColor="#F8FAFC"
-        app:cardCornerRadius="10dp"
-        app:cardElevation="0dp">
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:background="@drawable/bg_input_field"
+        android:padding="2dp">
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_api_keys"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
             android:clipToPadding="false"
-            android:padding="8dp"
+            tools:itemCount="4"
             tools:listitem="@layout/item_api_key" />
-    </androidx.cardview.widget.CardView>
+    </FrameLayout>
 
     <TextView
         android:id="@+id/tv_active_key_status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="8dp"
         android:textColor="#0288D1"
-        android:textSize="12sp"
+        android:textSize="11sp"
         android:textStyle="bold"
         tools:text="Aktif: Key #1" />
 

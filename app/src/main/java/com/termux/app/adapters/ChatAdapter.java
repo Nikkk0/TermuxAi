@@ -57,9 +57,14 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     public void showTypingIndicator() {
+        showTypingIndicator("AI Assistant");
+    }
+
+    public void showTypingIndicator(String modelName) {
         if (isTypingShowing) return;
         isTypingShowing = true;
-        messageList.add(new ChatMessage("typing_indicator", ChatMessage.SENDER_GEMINI, "✨ Gemini sedang mengetik...", null, System.currentTimeMillis()));
+        String name = (modelName != null && !modelName.trim().isEmpty()) ? modelName.trim() : "AI Assistant";
+        messageList.add(new ChatMessage("typing_indicator", ChatMessage.SENDER_GEMINI, "✨ " + name + " sedang mengetik...", null, System.currentTimeMillis()));
         notifyItemInserted(messageList.size() - 1);
     }
 
@@ -134,6 +139,16 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return getVisibleMessages().size();
     }
 
+    private static void copyToClipboard(Context context, String label, String text) {
+        if (context == null || text == null || text.trim().isEmpty()) return;
+        ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            ClipData clip = ClipData.newPlainText(label, text);
+            clipboard.setPrimaryClip(clip);
+            Toast.makeText(context, label + " disalin ke papan klip!", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     static class UserViewHolder extends RecyclerView.ViewHolder {
         private final TextView tvMessage;
         private final ImageView ivUserImage;
@@ -146,6 +161,13 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
         public void bind(ChatMessage message) {
             tvMessage.setText(message.getMessage());
+
+            View.OnLongClickListener copyListener = v -> {
+                copyToClipboard(v.getContext(), "Pesan Pengguna", message.getMessage());
+                return true;
+            };
+            itemView.setOnLongClickListener(copyListener);
+            tvMessage.setOnLongClickListener(copyListener);
 
             if (message.hasImage()) {
                 try {
@@ -186,6 +208,15 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
         public void bind(final ChatMessage message, final OnActionClickListener actionClickListener) {
             tvMessage.setText(message.getMessage());
+
+            if (!"typing_indicator".equals(message.getId())) {
+                View.OnLongClickListener copyListener = v -> {
+                    copyToClipboard(v.getContext(), "Pesan AI", message.getMessage());
+                    return true;
+                };
+                itemView.setOnLongClickListener(copyListener);
+                tvMessage.setOnLongClickListener(copyListener);
+            }
 
             if (message.getModelName() != null && !message.getModelName().trim().isEmpty()) {
                 if (tvModelName != null) {

@@ -42,7 +42,9 @@ public class GeminiApiClient {
         "gemini-2.0-flash"
     };
 
-    private static final Pattern ACTION_PATTERN = Pattern.compile("\\[?ACTION:TERMINAL:\\s*`?([^\\]]+)`?\\s*\\]?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ACTION_PATTERN = Pattern.compile("\\[?ACTION:(?:TERMINAL|TERAL|TERM|SHELL|COMMAND):\\s*`?(.*)`?\\s*\\]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern XML_TOOL_PATTERN = Pattern.compile("<parameter=command>(.*?)</parameter>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern XML_TOOL_PATTERN_ALT = Pattern.compile("<tool_call>[\\s\\S]*?<command>(.*?)</command>[\\s\\S]*?</tool_call>", Pattern.CASE_INSENSITIVE);
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -282,7 +284,38 @@ public class GeminiApiClient {
                                     }
                                 }
 
-                                final String finalReply = replyText;
+                                if (extractedCommand == null) {
+                                    Matcher xmlMatcher = XML_TOOL_PATTERN.matcher(replyText);
+                                    if (xmlMatcher.find()) {
+                                        String cand = xmlMatcher.group(1);
+                                        if (cand != null) {
+                                            cand = cand.trim().replaceAll("[\r\n]+", " && ");
+                                            if (isValidShellCommand(cand)) {
+                                                extractedCommand = cand;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (extractedCommand == null) {
+                                    Matcher xmlMatcher2 = XML_TOOL_PATTERN_ALT.matcher(replyText);
+                                    if (xmlMatcher2.find()) {
+                                        String cand = xmlMatcher2.group(1);
+                                        if (cand != null) {
+                                            cand = cand.trim().replaceAll("[\r\n]+", " && ");
+                                            if (isValidShellCommand(cand)) {
+                                                extractedCommand = cand;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                String cleanedReplyText = replyText.replaceAll("<tool_call>[\\s\\S]*?</tool_call>", "").trim();
+                                if (cleanedReplyText.isEmpty()) {
+                                    cleanedReplyText = replyText;
+                                }
+
+                                final String finalReply = cleanedReplyText;
                                 final String finalCommand = extractedCommand;
                                 if (!isCancelled) {
                                     mainHandler.post(() -> callback.onSuccess(finalReply, finalCommand));

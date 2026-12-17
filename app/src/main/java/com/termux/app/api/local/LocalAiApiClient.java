@@ -38,7 +38,7 @@ public class LocalAiApiClient {
     }
 
     private static final String DEFAULT_OLLAMA_HOST = "http://127.0.0.1:11434";
-    private static final Pattern ACTION_PATTERN = Pattern.compile("\\[?ACTION:TERMINAL:\\s*`?([^`\\r\\n\\]]+)`?\\s*\\]?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ACTION_PATTERN = Pattern.compile("\\[?ACTION:(?:TERMINAL|TERAL|TERM|SHELL|COMMAND):\\s*`?(.*)`?\\s*\\]", Pattern.CASE_INSENSITIVE);
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
