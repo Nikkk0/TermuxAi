@@ -217,9 +217,10 @@ public class OpenAiApiClient {
                         "ATURAN FORMAL:\n" +
                         "1. SELALU format perintah [ACTION:TERMINAL:perintah] sebagai SATU BARIS TUNGGAL rapat (Single-Line Command). Gunakan operator '&&' atau ';' untuk menggabungkan banyak perintah.\n" +
                         "2. JANGAN PERNAH menyisakan tanda kutip (\") atau (') terbuka tanpa pasangan penutup.\n" +
-                        "3. UNTUK INSTALASI PAKET (pkg/apt): SELALU sertakan flag non-interaktif (-y -o Dpkg::Options::=\"--force-confdef\" -o Dpkg::Options::=\"--force-confnew\").\n" +
-                        "4. UNTUK MEMBATALKAN PERINTAH MACET: Gunakan tag [ACTION:TERMINAL:CTRL_C].\n" +
-                        "5. Berikan penjelasan yang ramah, ringkas, solutif, dan praktis dalam bahasa Indonesia.";
+                        "3. UNTUK PEMINDAIAN NMAP: SELALU tambahkan flag '--stats-every 2s' (contoh: 'nmap --stats-every 2s 192.168.1.1') agar nmap mengeluarkan indikator persentase progress live di terminal.\n" +
+                        "4. UNTUK INSTALASI PAKET (pkg/apt): SELALU sertakan flag non-interaktif (-y -o Dpkg::Options::=\"--force-confdef\" -o Dpkg::Options::=\"--force-confnew\").\n" +
+                        "5. UNTUK MEMBATALKAN PERINTAH MACET: Gunakan tag [ACTION:TERMINAL:CTRL_C].\n" +
+                        "6. Berikan penjelasan yang ramah, ringkas, solutif, dan praktis dalam bahasa Indonesia.";
                 sysMsg.put("content", sysText);
                 messagesArray.put(sysMsg);
 

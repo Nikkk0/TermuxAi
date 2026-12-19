@@ -878,6 +878,38 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         if (command == null) return "";
         String sanitized = command.trim();
 
+        String lower = sanitized.toLowerCase();
+
+        // 1. Nmap: Auto-inject --stats-every 2s
+        if (lower.contains("nmap ") && !lower.contains("--stats-every")) {
+            sanitized = sanitized.replaceAll("(?i)\\bnmap\\b", "nmap --stats-every 2s");
+        }
+
+        // 2. Git: Auto-inject --progress
+        if ((lower.contains("git clone") || lower.contains("git pull") || lower.contains("git push")) && !lower.contains("--progress")) {
+            sanitized = sanitized.replaceAll("(?i)\\bgit (clone|pull|push)\\b", "git $1 --progress");
+        }
+
+        // 3. Curl: Auto-inject -# (progress bar mode)
+        if (lower.contains("curl ") && !lower.contains("-#") && !lower.contains("--progress-bar")) {
+            sanitized = sanitized.replaceAll("(?i)\\bcurl\\b", "curl -#");
+        }
+
+        // 4. Wget: Force progress bar
+        if (lower.contains("wget ") && !lower.contains("--progress=")) {
+            sanitized = sanitized.replaceAll("(?i)\\bwget\\b", "wget --progress=bar:force");
+        }
+
+        // 5. Pip: Auto-inject --progress-bar on
+        if (lower.contains("pip ") && lower.contains("install") && !lower.contains("--progress-bar")) {
+            sanitized = sanitized.replaceAll("(?i)\\bpip\\b", "pip --progress-bar on");
+        }
+
+        // 6. Cp / Mv / Tar / Unzip: Auto-inject -v (verbose mode for live file progress)
+        if ((lower.contains("cp ") || lower.contains("mv ") || lower.contains("tar ") || lower.contains("unzip ")) && !lower.contains("-v")) {
+            sanitized = sanitized.replaceAll("(?i)\\b(cp|mv|tar|unzip)\\b", "$1 -v");
+        }
+
         sanitized = sanitized.replaceAll("[\r\n]+", " && ");
 
         while (sanitized.endsWith("\\")) {

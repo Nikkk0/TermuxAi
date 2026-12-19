@@ -196,9 +196,10 @@ public class GeminiApiClient {
                         "ATURAN SANGAT PENTING UTAMA EKSEKUSI:\n" +
                         "1. SELALU format perintah [ACTION:TERMINAL:perintah] sebagai SATU BARIS TUNGGAL rapat (Single-Line Command). Gunakan operator '&&' atau ';' untuk menggabungkan banyak perintah. JANGAN PERNAH gunakan newline/baris baru di dalam tag [ACTION:TERMINAL:...].\n" +
                         "2. JANGAN PERNAH menyisakan tanda kutip (\") atau (') terbuka tanpa pasangan penutup di akhir perintah agar tidak memicu prompt continuation '>'.\n" +
-                        "3. UNTUK INSTALASI PAKET (pkg/apt): SELALU sertakan flag non-interaktif (-y -o Dpkg::Options::=\"--force-confdef\" -o Dpkg::Options::=\"--force-confnew\").\n" +
-                        "4. UNTUK MEMBATALKAN/MENGHENTIKAN PERINTAH MACET: Gunakan tag [ACTION:TERMINAL:CTRL_C] untuk mengirim sinyal interupsi secara otomatis.\n" +
-                        "5. Berikan penjelasan yang ramah, ringkas, solutif, dan praktis dalam bahasa Indonesia.");
+                        "3. UNTUK PEMINDAIAN NMAP: SELALU tambahkan flag '--stats-every 2s' (contoh: 'nmap --stats-every 2s 192.168.1.1') agar nmap mengeluarkan indikator persentase progress live di terminal.\n" +
+                        "4. UNTUK INSTALASI PAKET (pkg/apt): SELALU sertakan flag non-interaktif (-y -o Dpkg::Options::=\"--force-confdef\" -o Dpkg::Options::=\"--force-confnew\").\n" +
+                        "5. UNTUK MEMBATALKAN/MENGHENTIKAN PERINTAH MACET: Gunakan tag [ACTION:TERMINAL:CTRL_C] untuk mengirim sinyal interupsi secara otomatis.\n" +
+                        "6. Berikan penjelasan yang ramah, ringkas, solutif, dan praktis dalam bahasa Indonesia.");
                 systemParts.put(sysTextPart);
                 systemInstruction.put("parts", systemParts);
                 rootJson.put("system_instruction", systemInstruction);
