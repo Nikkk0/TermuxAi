@@ -53,6 +53,10 @@ public class ChatHistoryStorage {
                     String id = obj.optString("id");
                     String sender = obj.optString("sender");
                     String message = obj.optString("message");
+
+                    if ("typing_indicator".equals(id) || (message != null && message.contains("sedang mengetik..."))) {
+                        continue;
+                    }
                     String actionCommand = obj.optString("actionCommand");
                     if (actionCommand.isEmpty()) actionCommand = null;
                     String imageBase64 = obj.optString("imageBase64");
