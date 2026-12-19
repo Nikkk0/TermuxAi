@@ -302,24 +302,24 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         session.write(nextCmd + "\n");
     }
 
-    private static final Pattern PROGRESS_PATTERN = Pattern.compile(
-            "(\\d{1,3}%|\\[\\d+/\\d+\\]|\\b\\d+/\\d+\\b|\\d+\\.\\d+\\s*(?:KB|MB|GB)/s|Step\\s*\\d+/\\d+|\\[[#=\\->\\s]{4,}\\])",
+    private static final Pattern DYNAMIC_PROGRESS_PATTERN = Pattern.compile(
+            "(\\d{1,3}(?:\\.\\d+)?%|\\[\\d+/\\d+\\]|\\b\\d+/\\d+\\b|\\d+(?:\\.\\d+)?\\s*(?:KB|MB|GB|B)/s|Step\\s*\\d+/\\d+|\\[[#=\\->\\s]{3,}\\])",
             Pattern.CASE_INSENSITIVE
     );
 
-    private String parseRealtimeProgressFromTranscript(String transcript) {
+    private String parseDynamicRealtimeProgress(String transcript) {
         if (transcript == null || transcript.trim().isEmpty()) return null;
         String[] lines = transcript.trim().split("\n");
         if (lines.length == 0) return null;
 
         for (int i = lines.length - 1; i >= Math.max(0, lines.length - 5); i--) {
-            Matcher m = PROGRESS_PATTERN.matcher(lines[i]);
+            Matcher m = DYNAMIC_PROGRESS_PATTERN.matcher(lines[i]);
             if (m.find()) {
                 String g = m.group(1);
                 if (g != null) {
                     String match = g.trim();
-                    if (match.length() > 20) {
-                        match = match.substring(0, 20) + "...";
+                    if (match.length() > 22) {
+                        match = match.substring(0, 22) + "...";
                     }
                     return match;
                 }
@@ -356,15 +356,19 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             mLastActivityTimestamp = now;
         }
 
-        TextView tvLiveProgress = findViewById(R.id.tv_terminal_live_progress);
-        String prog = parseRealtimeProgressFromTranscript(transcript);
+        long elapsedSec = (now - mLastActivityTimestamp) / 1000;
+        String dynamicProg = parseDynamicRealtimeProgress(transcript);
 
+        TextView tvLiveProgress = findViewById(R.id.tv_terminal_live_progress);
         if (tvLiveProgress != null) {
-            if (prog != null) {
-                tvLiveProgress.setText("⏬ " + prog);
+            if (dynamicProg != null) {
+                tvLiveProgress.setText("⏬ " + dynamicProg);
                 tvLiveProgress.setVisibility(View.VISIBLE);
             } else if (isDecompilingOrBuilding(transcript)) {
                 tvLiveProgress.setText("⚙️ Processing...");
+                tvLiveProgress.setVisibility(View.VISIBLE);
+            } else if (elapsedSec > 1 && mIsQueueExecuting) {
+                tvLiveProgress.setText("⚡ Executing (" + elapsedSec + "s)");
                 tvLiveProgress.setVisibility(View.VISIBLE);
             } else {
                 tvLiveProgress.setVisibility(View.GONE);
@@ -372,8 +376,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         }
 
         if (mTvTerminalStatus != null && mExecutingCommand != null) {
-            if (prog != null) {
-                mTvTerminalStatus.setText("⚡ " + mExecutingCommand + " (" + prog + ")");
+            if (dynamicProg != null) {
+                mTvTerminalStatus.setText("⚡ " + mExecutingCommand + " (" + dynamicProg + ")");
                 mTvTerminalStatus.setTextColor(0xFF00E676);
             } else if (hasErrorInTranscript(transcript)) {
                 mTvTerminalStatus.setText("⚠️ Error: " + mExecutingCommand);
@@ -397,6 +401,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             mIsQueueExecuting = false;
             if (mLayoutTerminalStatus != null) {
                 mLayoutTerminalStatus.setVisibility(View.GONE);
+            }
+            if (tvLiveProgress != null) {
+                tvLiveProgress.setVisibility(View.GONE);
             }
             captureAndSendTerminalOutputToGemini(session, mOriginalFullCommand, mFullCommandStartTranscript, true);
         }
@@ -877,38 +884,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     private String sanitizeTerminalCommand(String command) {
         if (command == null) return "";
         String sanitized = command.trim();
-
-        String lower = sanitized.toLowerCase();
-
-        // 1. Nmap: Auto-inject --stats-every 2s
-        if (lower.contains("nmap ") && !lower.contains("--stats-every")) {
-            sanitized = sanitized.replaceAll("(?i)\\bnmap\\b", "nmap --stats-every 2s");
-        }
-
-        // 2. Git: Auto-inject --progress
-        if ((lower.contains("git clone") || lower.contains("git pull") || lower.contains("git push")) && !lower.contains("--progress")) {
-            sanitized = sanitized.replaceAll("(?i)\\bgit (clone|pull|push)\\b", "git $1 --progress");
-        }
-
-        // 3. Curl: Auto-inject -# (progress bar mode)
-        if (lower.contains("curl ") && !lower.contains("-#") && !lower.contains("--progress-bar")) {
-            sanitized = sanitized.replaceAll("(?i)\\bcurl\\b", "curl -#");
-        }
-
-        // 4. Wget: Force progress bar
-        if (lower.contains("wget ") && !lower.contains("--progress=")) {
-            sanitized = sanitized.replaceAll("(?i)\\bwget\\b", "wget --progress=bar:force");
-        }
-
-        // 5. Pip: Auto-inject --progress-bar on
-        if (lower.contains("pip ") && lower.contains("install") && !lower.contains("--progress-bar")) {
-            sanitized = sanitized.replaceAll("(?i)\\bpip\\b", "pip --progress-bar on");
-        }
-
-        // 6. Cp / Mv / Tar / Unzip: Auto-inject -v (verbose mode for live file progress)
-        if ((lower.contains("cp ") || lower.contains("mv ") || lower.contains("tar ") || lower.contains("unzip ")) && !lower.contains("-v")) {
-            sanitized = sanitized.replaceAll("(?i)\\b(cp|mv|tar|unzip)\\b", "$1 -v");
-        }
 
         sanitized = sanitized.replaceAll("[\r\n]+", " && ");
 
