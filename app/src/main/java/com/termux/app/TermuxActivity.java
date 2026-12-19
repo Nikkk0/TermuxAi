@@ -1164,6 +1164,15 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         }
     }
 
+    private void scrollToLatestMessage() {
+        if (mRvChatMessages != null && mChatAdapter != null) {
+            final int count = mChatAdapter.getItemCount();
+            if (count > 0) {
+                mRvChatMessages.post(() -> mRvChatMessages.scrollToPosition(count - 1));
+            }
+        }
+    }
+
     private void sendChatMessage() {
         if (mEtChatInput == null) return;
         String prompt = mEtChatInput.getText().toString().trim();
@@ -1186,9 +1195,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                 System.currentTimeMillis()
             ));
             saveCurrentChatHistory();
-            if (mRvChatMessages != null) {
-                mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
-            }
+            scrollToLatestMessage();
         }
 
         setGeneratingState(true);
@@ -1205,9 +1212,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         if (mChatAdapter != null) {
             mChatAdapter.showTypingIndicator(activeModel);
-            if (mRvChatMessages != null) {
-                mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
-            }
+            scrollToLatestMessage();
         }
 
         if (activeModel != null && activeModel.startsWith("[LOCAL]")) {
@@ -1233,9 +1238,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                             System.currentTimeMillis()
                         ));
                         saveCurrentChatHistory();
-                        if (mRvChatMessages != null) {
-                            mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
-                        }
+                        scrollToLatestMessage();
                     }
 
                     if (actionCommand != null && !actionCommand.trim().isEmpty() && mAutoFeedbackCount < 10) {
@@ -1266,9 +1269,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                             activeModel,
                             System.currentTimeMillis()
                         ));
-                        if (mRvChatMessages != null) {
-                            mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
-                        }
+                        scrollToLatestMessage();
                     }
                 }
             });
@@ -1322,9 +1323,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                             System.currentTimeMillis()
                         ));
                         saveCurrentChatHistory();
-                        if (mRvChatMessages != null) {
-                            mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
-                        }
+                        scrollToLatestMessage();
                     }
 
                     if (actionCommand != null && !actionCommand.trim().isEmpty() && mAutoFeedbackCount < 10) {
@@ -1363,9 +1362,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                             activeModel,
                             System.currentTimeMillis()
                         ));
-                        if (mRvChatMessages != null) {
-                            mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
-                        }
+                        scrollToLatestMessage();
                     }
                 }
             });
@@ -1393,9 +1390,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                             System.currentTimeMillis()
                         ));
                         saveCurrentChatHistory();
-                        if (mRvChatMessages != null) {
-                            mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
-                        }
+                        scrollToLatestMessage();
                     }
 
                     if (actionCommand != null && !actionCommand.trim().isEmpty() && mAutoFeedbackCount < 10) {
@@ -1434,9 +1429,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                             activeModel,
                             System.currentTimeMillis()
                         ));
-                        if (mRvChatMessages != null) {
-                            mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
-                        }
+                        scrollToLatestMessage();
                     }
                 }
             });
