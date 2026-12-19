@@ -977,6 +977,16 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         return list;
     }
 
+    private static final Pattern MKDIR_PATTERN = Pattern.compile(
+            "\\[?(?:ACTION:MKDIR|MKDIR|FOLDER):([^\\]\\r\\n]+)\\]?",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern COPY_PATTERN = Pattern.compile(
+            "\\[?(?:ACTION:COPY|COPY|CP):([^:\\]\\r\\n]+):([^\\]\\r\\n]+)\\]?",
+            Pattern.CASE_INSENSITIVE
+    );
+
     private static final Pattern WRITE_FILE_PATTERN = Pattern.compile(
             "\\[?(?:ACTION:WRITE_FILE|WRITE_FILE|SCRIPT|FILE):([^:\\]\\r\\n]+):([A-Za-z0-9+/=\\r\\n]+)\\]?",
             Pattern.CASE_INSENSITIVE
@@ -995,6 +1005,27 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         if (session != null) {
             String trimmed = command.trim();
+
+            Matcher mkdirMatcher = MKDIR_PATTERN.matcher(trimmed);
+            if (mkdirMatcher.find()) {
+                String folderName = mkdirMatcher.group(1);
+                if (folderName != null && !folderName.trim().isEmpty()) {
+                    String mkdirCmd = "mkdir -p \"" + folderName.trim() + "\" && echo \"=== FOLDER BERHASIL DIBUAT: " + folderName.trim() + " ===\"";
+                    executeTerminalCommand(mkdirCmd, sendFeedbackToGemini);
+                    return;
+                }
+            }
+
+            Matcher copyMatcher = COPY_PATTERN.matcher(trimmed);
+            if (copyMatcher.find()) {
+                String src = copyMatcher.group(1);
+                String dst = copyMatcher.group(2);
+                if (src != null && dst != null) {
+                    String copyCmd = "cp -r \"" + src.trim() + "\" \"" + dst.trim() + "\" && echo \"=== BERHASIL DISALIN: " + src.trim() + " -> " + dst.trim() + " ===\"";
+                    executeTerminalCommand(copyCmd, sendFeedbackToGemini);
+                    return;
+                }
+            }
 
             Matcher writeMatcher = WRITE_FILE_PATTERN.matcher(trimmed);
             if (writeMatcher.find()) {

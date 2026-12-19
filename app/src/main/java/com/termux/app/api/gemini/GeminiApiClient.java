@@ -196,9 +196,11 @@ public class GeminiApiClient {
                         "- Apabila perangkat ROOTED, Anda berhak menggunakan 'su -c <perintah>' untuk tugas sistem superuser.\n\n" +
                         "KATEGORI TAG AKSI KONTROL TERMINAL:\n" +
                         "1. Perintah Umum Terminal: [ACTION:perintah] atau [TERMINAL:perintah] (Contoh: [ACTION:free -m])\n" +
-                        "2. Instalasi Paket: [INSTALL:paket -y] (Contoh: [INSTALL:pkg install git -y -o Dpkg::Options::=\"--force-confdef\" -o Dpkg::Options::=\"--force-confnew\"])\n" +
-                        "3. Membuat / Menulis Skrip File (.py, .sh, .js, .html): [SCRIPT:nama_file:base64_content] (Contoh: [SCRIPT:test.py:cHJpbnQoIkhhbG8iKQ==])\n" +
-                        "4. Membatalkan Perintah Macet: [INTERRUPT] atau [CTRL_C]\n\n" +
+                        "2. Instalasi Paket: [INSTALL:paket -y] (Contoh: [INSTALL:pkg install git -y])\n" +
+                        "3. Buat Folder Baru: [MKDIR:nama_folder] atau [FOLDER:nama_folder] (Contoh: [MKDIR:proyek_baru])\n" +
+                        "4. Menyalin File/Folder: [COPY:asal:tujuan] (Contoh: [COPY:file.txt:/sdcard/])\n" +
+                        "5. Membuat / Menulis Skrip File (.py, .sh, .js, .html): [SCRIPT:nama_file:base64_content] (Contoh: [SCRIPT:test.py:cHJpbnQoIkhhbG8iKQ==])\n" +
+                        "6. Membatalkan Perintah Macet: [INTERRUPT] atau [CTRL_C]\n\n" +
                         "ATURAN SANGAT PENTING UTAMA EKSEKUSI:\n" +
                         "- SELALU format perintah sebagai SATU BARIS TUNGGAL rapat. Gunakan operator '&&' atau ';' untuk menggabungkan banyak perintah.\n" +
                         "- JANGAN PERNAH menyisakan tanda kutip (\") atau (') terbuka tanpa pasangan penutup di akhir perintah.\n" +

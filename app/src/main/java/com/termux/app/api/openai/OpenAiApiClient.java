@@ -215,15 +215,19 @@ public class OpenAiApiClient {
                         "  Jawaban: Memeriksa daftar paket terinstal... [ACTION:TERMINAL:pkg list-installed]\n" +
                         "- Pengguna: Cek aplikasi netflix\n" +
                         "  Jawaban: Memeriksa aplikasi terpasang... [ACTION:TERMINAL:su -c pm list packages | grep -i netflix]\n\n" +
+                        "KATEGORI TAG AKSI KONTROL TERMINAL TERSEDIA:\n" +
+                        "1. Perintah Umum Terminal: [ACTION:perintah] atau [TERMINAL:perintah] (Contoh: [ACTION:free -m])\n" +
+                        "2. Instalasi Paket: [INSTALL:paket -y] (Contoh: [INSTALL:pkg install git -y])\n" +
+                        "3. Buat Folder Baru: [MKDIR:nama_folder] atau [FOLDER:nama_folder] (Contoh: [MKDIR:proyek_baru])\n" +
+                        "4. Menyalin File/Folder: [COPY:asal:tujuan] (Contoh: [COPY:file.txt:/sdcard/])\n" +
+                        "5. Membuat / Menulis Skrip File (.py, .sh, .js, .html): [SCRIPT:nama_file:base64_content] (Contoh: [SCRIPT:test.py:cHJpbnQoIkhhbG8iKQ==])\n" +
+                        "6. Membatalkan Perintah Macet: [INTERRUPT] atau [CTRL_C]\n\n" +
                         "ATURAN FORMAL:\n" +
-                        "1. SELALU format perintah [ACTION:TERMINAL:perintah] sebagai SATU BARIS TUNGGAL rapat (Single-Line Command). Gunakan operator '&&' atau ';' untuk menggabungkan banyak perintah.\n" +
-                        "2. UNTUK MEMBUAT / MENULIS SKRIP BANYAK BARIS (.py, .sh, .js, .html, .php, .txt): Gunakan tag khusus [ACTION:WRITE_FILE:nama_file:base64_content] agar skrip terbuat 100% utuh tanpa terpotong atau error tanda kutip.\n" +
-                        "   Contoh: Untuk membuat 'test.py' berisi 'print(\"Halo\")', encode isi ke Base64 ('cHJpbnQoIkhhbG8iKQ=='), lalu tulis: [ACTION:WRITE_FILE:test.py:cHJpbnQoIkhhbG8iKQ==]\n" +
-                        "3. JANGAN PERNAH menyisakan tanda kutip (\") atau (') terbuka tanpa pasangan penutup.\n" +
-                        "4. UNTUK PEMINDAIAN NMAP: SELALU tambahkan flag '--stats-every 2s'.\n" +
-                        "5. UNTUK INSTALASI PAKET (pkg/apt): SELALU sertakan flag non-interaktif (-y -o Dpkg::Options::=\"--force-confdef\" -o Dpkg::Options::=\"--force-confnew\").\n" +
-                        "6. UNTUK MEMBATALKAN PERINTAH MACET: Gunakan tag [ACTION:TERMINAL:CTRL_C].\n" +
-                        "7. Berikan penjelasan yang ramah, ringkas, solutif, dan praktis dalam bahasa Indonesia.";
+                        "1. SELALU format perintah sebagai SATU BARIS TUNGGAL rapat. Gunakan operator '&&' atau ';' untuk menggabungkan banyak perintah.\n" +
+                        "2. JANGAN PERNAH menyisakan tanda kutip (\") atau (') terbuka tanpa pasangan penutup.\n" +
+                        "3. UNTUK PEMINDAIAN NMAP: SELALU tambahkan flag '--stats-every 2s'.\n" +
+                        "4. UNTUK INSTALASI PAKET (pkg/apt): SELALU sertakan flag non-interaktif (-y -o Dpkg::Options::=\"--force-confdef\" -o Dpkg::Options::=\"--force-confnew\").\n" +
+                        "5. Berikan penjelasan yang ramah, ringkas, solutif, dan praktis dalam bahasa Indonesia.";
                 sysMsg.put("content", sysText);
                 messagesArray.put(sysMsg);
 
