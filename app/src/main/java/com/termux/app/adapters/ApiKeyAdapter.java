@@ -59,7 +59,10 @@ public class ApiKeyAdapter extends RecyclerView.Adapter<ApiKeyAdapter.ViewHolder
         if (holder.tvProviderBadge != null) {
             String tag = ApiKeyManager.getKeyProviderTag(rawKey);
             holder.tvProviderBadge.setText(tag);
-            if (tag.contains("Mimo")) {
+            if (tag.contains("OpenCode")) {
+                holder.tvProviderBadge.setBackgroundResource(R.drawable.bg_badge_opencode);
+                holder.tvProviderBadge.setTextColor(0xFF9333EA); // purple
+            } else if (tag.contains("Mimo")) {
                 holder.tvProviderBadge.setBackgroundResource(R.drawable.bg_badge_mimo);
                 holder.tvProviderBadge.setTextColor(0xFF059669);
             } else {

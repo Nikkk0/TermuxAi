@@ -125,8 +125,14 @@ public class ApiKeyManager {
     public static String getKeyProviderTag(String key) {
         if (key == null || key.trim().isEmpty()) return "☁️ Gemini";
         String trimmed = key.trim();
-        if (trimmed.startsWith("tp-") || trimmed.startsWith("sk-")) {
+        if (trimmed.startsWith("oc_sk_")) {
+            return "⚡ OpenCode";
+        }
+        if (trimmed.startsWith("tp-")) {
             return "⚡ Mimo";
+        }
+        if (trimmed.startsWith("sk-")) {
+            return "⚡ OpenAI";
         }
         return "☁️ Gemini";
     }

@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
@@ -39,6 +40,8 @@ public class OpenAiApiClient {
     }
 
     public static final String DEFAULT_BASE_URL = "https://token-plan-sgp.xiaomimimo.com/v1";
+    public static final String OPENCODE_BASE_URL = "https://opencode.ai/zen/go/v1";
+
     public static final String[] CANDIDATE_OPENAI_MODELS = {
         "mimo-v2.6-pro",
         "mimo-v1",
@@ -48,7 +51,15 @@ public class OpenAiApiClient {
         "deepseek-chat"
     };
 
-    private static final Pattern ACTION_PATTERN = Pattern.compile("\\[?ACTION:(?:TERMINAL|TERAL|TERM|SHELL|COMMAND):\\s*`?(.*)`?\\s*\\]", Pattern.CASE_INSENSITIVE);
+    public static final String[] CANDIDATE_OPENCODE_MODELS = {
+        "claude-3-5-sonnet",
+        "gpt-4o",
+        "gpt-4o-mini",
+        "deepseek-chat",
+        "claude-3-opus"
+    };
+
+    private static final Pattern ACTION_PATTERN = Pattern.compile("\\[?ACTION:(?:TERMINAL|TERAL|TERM|SHELL|COMMAND):\\s*`?(.*?)`?\\s*\\]", Pattern.CASE_INSENSITIVE);
     private static final Pattern XML_TOOL_PATTERN = Pattern.compile("<parameter=command>(.*?)</parameter>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final Pattern XML_TOOL_PATTERN_ALT = Pattern.compile("<tool_call>[\\s\\S]*?<command>(.*?)</command>[\\s\\S]*?</tool_call>", Pattern.CASE_INSENSITIVE);
 
@@ -56,6 +67,13 @@ public class OpenAiApiClient {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private String baseUrl = DEFAULT_BASE_URL;
     private String activeModel = CANDIDATE_OPENAI_MODELS[0];
+
+    public static String resolveBaseUrlForKey(String apiKey) {
+        if (apiKey != null && apiKey.trim().startsWith("oc_sk_")) {
+            return OPENCODE_BASE_URL;
+        }
+        return DEFAULT_BASE_URL;
+    }
 
     public String getBaseUrl() {
         return baseUrl;
@@ -94,6 +112,9 @@ public class OpenAiApiClient {
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("GET");
                 conn.setRequestProperty("Authorization", "Bearer " + apiKey.trim());
+                if (apiKey.trim().startsWith("oc_sk_") || baseUrl.contains("opencode.ai")) {
+                    conn.setRequestProperty("x-opencode-session", "termux-ai-" + UUID.randomUUID().toString());
+                }
                 conn.setConnectTimeout(8000);
                 conn.setReadTimeout(8000);
 
@@ -163,6 +184,9 @@ public class OpenAiApiClient {
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type", "application/json");
                 conn.setRequestProperty("Authorization", "Bearer " + apiKey.trim());
+                if (apiKey.trim().startsWith("oc_sk_") || baseUrl.contains("opencode.ai")) {
+                    conn.setRequestProperty("x-opencode-session", "termux-ai-" + UUID.randomUUID().toString());
+                }
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(60000);
                 conn.setDoOutput(true);

@@ -265,6 +265,21 @@
                             android:textStyle="bold" />
                     </LinearLayout>
 
+                    <TextView
+                        android:id="@+id/tv_terminal_live_progress"
+                        android:layout_width="wrap_content"
+                        android:layout_height="24dp"
+                        android:layout_centerInParent="true"
+                        android:background="@drawable/bg_chip_command"
+                        android:gravity="center"
+                        android:paddingHorizontal="8dp"
+                        android:textColor="#00E676"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:visibility="gone"
+                        tools:text="⏬ 45% (1.8 MB/s)"
+                        tools:visibility="visible" />
+
                     <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"

@@ -42,7 +42,7 @@ public class GeminiApiClient {
         "gemini-2.0-flash"
     };
 
-    private static final Pattern ACTION_PATTERN = Pattern.compile("\\[?ACTION:(?:TERMINAL|TERAL|TERM|SHELL|COMMAND):\\s*`?(.*)`?\\s*\\]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ACTION_PATTERN = Pattern.compile("\\[?ACTION:(?:TERMINAL|TERAL|TERM|SHELL|COMMAND):\\s*`?(.*?)`?\\s*\\]", Pattern.CASE_INSENSITIVE);
     private static final Pattern XML_TOOL_PATTERN = Pattern.compile("<parameter=command>(.*?)</parameter>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final Pattern XML_TOOL_PATTERN_ALT = Pattern.compile("<tool_call>[\\s\\S]*?<command>(.*?)</command>[\\s\\S]*?</tool_call>", Pattern.CASE_INSENSITIVE);
 

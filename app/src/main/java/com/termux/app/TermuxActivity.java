@@ -97,6 +97,8 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -267,6 +269,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     private String mOriginalFullCommand = "";
     private String mFullCommandStartTranscript = "";
     private boolean mIsQueueExecuting = false;
+    private String mLastObservedTranscript = "";
+    private long mLastActivityTimestamp = System.currentTimeMillis();
 
     private void executeNextSubCommandFromQueue(TerminalSession session) {
         if (session == null) return;
@@ -276,6 +280,10 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                 if (mLayoutTerminalStatus != null) {
                     mLayoutTerminalStatus.setVisibility(View.GONE);
                 }
+                TextView tvLiveProgress = findViewById(R.id.tv_terminal_live_progress);
+                if (tvLiveProgress != null) {
+                    tvLiveProgress.setVisibility(View.GONE);
+                }
                 captureAndSendTerminalOutputToGemini(session, mOriginalFullCommand, mFullCommandStartTranscript, false);
             }
             return;
@@ -283,23 +291,56 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         String nextCmd = mPendingSubCommands.remove(0);
         mExecutingCommand = nextCmd;
+        mLastObservedTranscript = "";
+        mLastActivityTimestamp = System.currentTimeMillis();
 
         if (mLayoutTerminalStatus != null && mTvTerminalStatus != null) {
-            mTvTerminalStatus.setText("⚡ Eksekusi 1-per-1: " + nextCmd);
+            mTvTerminalStatus.setText("⚡ Eksekusi: " + nextCmd);
             mLayoutTerminalStatus.setVisibility(View.VISIBLE);
         }
 
         session.write(nextCmd + "\n");
+    }
 
-        if (mIsQueueExecuting) {
-            mTerminalHandler.removeCallbacksAndMessages(null);
-            mTerminalHandler.postDelayed(() -> {
-                if (mIsQueueExecuting) {
-                    mIsQueueExecuting = false;
-                    captureAndSendTerminalOutputToGemini(session, mOriginalFullCommand, mFullCommandStartTranscript, true);
+    private static final Pattern PROGRESS_PATTERN = Pattern.compile(
+            "(\\d{1,3}%|\\[\\d+/\\d+\\]|\\b\\d+/\\d+\\b|\\d+\\.\\d+\\s*(?:KB|MB|GB)/s|Step\\s*\\d+/\\d+|\\[[#=\\->\\s]{4,}\\])",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private String parseRealtimeProgressFromTranscript(String transcript) {
+        if (transcript == null || transcript.trim().isEmpty()) return null;
+        String[] lines = transcript.trim().split("\n");
+        if (lines.length == 0) return null;
+
+        for (int i = lines.length - 1; i >= Math.max(0, lines.length - 5); i--) {
+            Matcher m = PROGRESS_PATTERN.matcher(lines[i]);
+            if (m.find()) {
+                String g = m.group(1);
+                if (g != null) {
+                    String match = g.trim();
+                    if (match.length() > 20) {
+                        match = match.substring(0, 20) + "...";
+                    }
+                    return match;
                 }
-            }, 30000);
+            }
         }
+        return null;
+    }
+
+    private boolean isDecompilingOrBuilding(String transcript) {
+        if (transcript == null || transcript.trim().isEmpty()) return false;
+        String lower = transcript.toLowerCase();
+        return lower.contains("decoding") || lower.contains("decompiling") ||
+               lower.contains("compiling") || lower.contains("building") ||
+               lower.contains("packaging") || lower.contains("downloading");
+    }
+
+    private boolean hasErrorInTranscript(String transcript) {
+        if (transcript == null || transcript.trim().isEmpty()) return false;
+        String lower = transcript.toLowerCase();
+        return lower.contains("command not found") || lower.contains("permission denied") ||
+               lower.contains("no such file or directory") || lower.contains("failed to fetch");
     }
 
     public void onTerminalOutputChanged(TerminalSession session) {
@@ -308,11 +349,56 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         String transcript = (session.getEmulator() != null && session.getEmulator().getScreen() != null)
                 ? session.getEmulator().getScreen().getTranscriptText() : "";
 
+        long now = System.currentTimeMillis();
+
+        if (!transcript.equals(mLastObservedTranscript)) {
+            mLastObservedTranscript = transcript;
+            mLastActivityTimestamp = now;
+        }
+
+        TextView tvLiveProgress = findViewById(R.id.tv_terminal_live_progress);
+        String prog = parseRealtimeProgressFromTranscript(transcript);
+
+        if (tvLiveProgress != null) {
+            if (prog != null) {
+                tvLiveProgress.setText("⏬ " + prog);
+                tvLiveProgress.setVisibility(View.VISIBLE);
+            } else if (isDecompilingOrBuilding(transcript)) {
+                tvLiveProgress.setText("⚙️ Processing...");
+                tvLiveProgress.setVisibility(View.VISIBLE);
+            } else {
+                tvLiveProgress.setVisibility(View.GONE);
+            }
+        }
+
+        if (mTvTerminalStatus != null && mExecutingCommand != null) {
+            if (prog != null) {
+                mTvTerminalStatus.setText("⚡ " + mExecutingCommand + " (" + prog + ")");
+                mTvTerminalStatus.setTextColor(0xFF00E676);
+            } else if (hasErrorInTranscript(transcript)) {
+                mTvTerminalStatus.setText("⚠️ Error: " + mExecutingCommand);
+                mTvTerminalStatus.setTextColor(0xFFEF4444);
+            } else {
+                mTvTerminalStatus.setText("⚡ Eksekusi: " + mExecutingCommand);
+                mTvTerminalStatus.setTextColor(0xFF00E676);
+            }
+        }
+
         if (hasPromptAtEnd(transcript)) {
             mTerminalHandler.removeCallbacksAndMessages(null);
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 executeNextSubCommandFromQueue(session);
             }, 300);
+            return;
+        }
+
+        if (now - mLastActivityTimestamp > 60000) {
+            mTerminalHandler.removeCallbacksAndMessages(null);
+            mIsQueueExecuting = false;
+            if (mLayoutTerminalStatus != null) {
+                mLayoutTerminalStatus.setVisibility(View.GONE);
+            }
+            captureAndSendTerminalOutputToGemini(session, mOriginalFullCommand, mFullCommandStartTranscript, true);
         }
     }
 
@@ -1213,9 +1299,10 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             return;
         }
 
-        // Custom OpenAI / Xiaomi Mimo API Flow (Keys starting with tp- or sk-)
-        if (apiKey.startsWith("tp-") || apiKey.startsWith("sk-")) {
+        // Custom OpenAI / Xiaomi Mimo / OpenCode Zen API Flow (Keys starting with tp-, sk-, or oc_sk_)
+        if (apiKey.startsWith("tp-") || apiKey.startsWith("sk-") || apiKey.startsWith("oc_sk_")) {
             if (mOpenAiApiClient == null) mOpenAiApiClient = new OpenAiApiClient();
+            mOpenAiApiClient.setBaseUrl(OpenAiApiClient.resolveBaseUrlForKey(apiKey));
             mOpenAiApiClient.setActiveModel(activeModel);
 
             List<ChatMessage> history = (mChatAdapter != null) ? mChatAdapter.getMessageList() : new ArrayList<>();
@@ -1368,13 +1455,15 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         final SharedPreferences prefs = getSharedPreferences("gemini_prefs", MODE_PRIVATE);
 
-        // Setup Dynamic Models (Gemini / Xiaomi Mimo / Custom)
+        // Setup Dynamic Models (Gemini / Xiaomi Mimo / OpenCode Zen / Custom)
         if (spinnerGeminiModel != null) {
             String activeKey = ApiKeyManager.getActiveApiKey(this);
-            boolean isCustomApi = (activeKey != null && (activeKey.startsWith("tp-") || activeKey.startsWith("sk-")));
+            boolean isCustomApi = (activeKey != null && (activeKey.startsWith("tp-") || activeKey.startsWith("sk-") || activeKey.startsWith("oc_sk_")));
 
             List<String> availableModelsList = new ArrayList<>();
-            if (isCustomApi) {
+            if (activeKey != null && activeKey.startsWith("oc_sk_")) {
+                availableModelsList.addAll(Arrays.asList(OpenAiApiClient.CANDIDATE_OPENCODE_MODELS));
+            } else if (isCustomApi) {
                 availableModelsList.addAll(Arrays.asList(OpenAiApiClient.CANDIDATE_OPENAI_MODELS));
             } else {
                 availableModelsList.addAll(Arrays.asList(GeminiApiClient.CANDIDATE_GEMINI_MODELS));
@@ -1389,6 +1478,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             if (activeKey != null && !activeKey.trim().isEmpty()) {
                 if (isCustomApi) {
                     if (mOpenAiApiClient == null) mOpenAiApiClient = new OpenAiApiClient();
+                    mOpenAiApiClient.setBaseUrl(OpenAiApiClient.resolveBaseUrlForKey(activeKey));
                     mOpenAiApiClient.fetchAvailableModels(activeKey, new OpenAiApiClient.OpenAiModelsCallback() {
                         @Override
                         public void onModelsLoaded(List<String> models) {
