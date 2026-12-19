@@ -45,7 +45,7 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     public void addMessage(ChatMessage message) {
         removeTypingIndicator();
         messageList.add(message);
-        notifyItemInserted(messageList.size() - 1);
+        notifyDataSetChanged();
     }
 
     public void setMessages(List<ChatMessage> list) {
@@ -65,18 +65,22 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         isTypingShowing = true;
         String name = (modelName != null && !modelName.trim().isEmpty()) ? modelName.trim() : "AI Assistant";
         messageList.add(new ChatMessage("typing_indicator", ChatMessage.SENDER_GEMINI, "✨ " + name + " sedang mengetik...", null, System.currentTimeMillis()));
-        notifyItemInserted(messageList.size() - 1);
+        notifyDataSetChanged();
     }
 
     public void removeTypingIndicator() {
+        boolean removed = false;
         for (int i = messageList.size() - 1; i >= 0; i--) {
             ChatMessage msg = messageList.get(i);
             if (msg != null && ("typing_indicator".equals(msg.getId()) || (msg.getMessage() != null && msg.getMessage().contains("sedang mengetik...")))) {
                 messageList.remove(i);
-                notifyItemRemoved(i);
+                removed = true;
             }
         }
         isTypingShowing = false;
+        if (removed) {
+            notifyDataSetChanged();
+        }
     }
 
     public List<ChatMessage> getMessageList() {
