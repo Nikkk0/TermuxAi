@@ -225,7 +225,7 @@ public class OpenAiApiClient {
 
                 // User and Assistant Multi-Turn Messages
                 for (ChatMessage msg : chatHistory) {
-                    if (msg == null || !msg.isVisible()) continue;
+                    if (msg == null) continue;
                     String text = msg.getMessage();
                     if (text == null || text.trim().isEmpty()) continue;
 
