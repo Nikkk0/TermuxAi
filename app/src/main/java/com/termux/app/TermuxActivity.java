@@ -1053,20 +1053,18 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                 "Jika proses macet (stuck), jelaskan penyebabnya (misalnya sedang kompilasi sumber berat atau menunggu input) dan berikan solusi perintah perbaikan atau tombol interupsi menggunakan tag [ACTION:TERMINAL:perintah_solusi].";
 
         if (mChatAdapter != null) {
-            mChatAdapter.addMessage(new ChatMessage(
+            ChatMessage feedbackMsg = new ChatMessage(
                 UUID.randomUUID().toString(),
                 ChatMessage.SENDER_USER,
                 feedbackPrompt,
                 null,
                 null,
                 null,
-                true,
+                false, // MCP-Style Hidden Tool Output (disembunyikan dari UI, dibaca oleh AI di background)
                 System.currentTimeMillis()
-            ));
+            );
+            mChatAdapter.addMessage(feedbackMsg);
             saveCurrentChatHistory();
-            if (mRvChatMessages != null) {
-                mRvChatMessages.smoothScrollToPosition(mChatAdapter.getItemCount() - 1);
-            }
         }
 
         sendPromptWithAutoRotation(feedbackPrompt, 0, false);
