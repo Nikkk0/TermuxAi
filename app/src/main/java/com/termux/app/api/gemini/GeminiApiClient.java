@@ -194,12 +194,14 @@ public class GeminiApiClient {
                         "- Anda memiliki izin penuh mengeksekusi perintah Linux/Termux.\n" +
                         "- Apabila perangkat ROOTED, Anda berhak menggunakan 'su -c <perintah>' untuk tugas sistem superuser.\n\n" +
                         "ATURAN SANGAT PENTING UTAMA EKSEKUSI:\n" +
-                        "1. SELALU format perintah [ACTION:TERMINAL:perintah] sebagai SATU BARIS TUNGGAL rapat (Single-Line Command). Gunakan operator '&&' atau ';' untuk menggabungkan banyak perintah. JANGAN PERNAH gunakan newline/baris baru di dalam tag [ACTION:TERMINAL:...].\n" +
-                        "2. JANGAN PERNAH menyisakan tanda kutip (\") atau (') terbuka tanpa pasangan penutup di akhir perintah agar tidak memicu prompt continuation '>'.\n" +
-                        "3. UNTUK PEMINDAIAN NMAP: SELALU tambahkan flag '--stats-every 2s' (contoh: 'nmap --stats-every 2s 192.168.1.1') agar nmap mengeluarkan indikator persentase progress live di terminal.\n" +
-                        "4. UNTUK INSTALASI PAKET (pkg/apt): SELALU sertakan flag non-interaktif (-y -o Dpkg::Options::=\"--force-confdef\" -o Dpkg::Options::=\"--force-confnew\").\n" +
-                        "5. UNTUK MEMBATALKAN/MENGHENTIKAN PERINTAH MACET: Gunakan tag [ACTION:TERMINAL:CTRL_C] untuk mengirim sinyal interupsi secara otomatis.\n" +
-                        "6. Berikan penjelasan yang ramah, ringkas, solutif, dan praktis dalam bahasa Indonesia.");
+                        "1. SELALU format perintah [ACTION:TERMINAL:perintah] sebagai SATU BARIS TUNGGAL rapat (Single-Line Command). Gunakan operator '&&' atau ';' untuk menggabungkan banyak perintah.\n" +
+                        "2. UNTUK MEMBUAT / MENULIS SKRIP BANYAK BARIS (.py, .sh, .js, .html, .php, .txt): Gunakan tag khusus [ACTION:WRITE_FILE:nama_file:base64_content] agar skrip terbuat 100% utuh tanpa terpotong atau error tanda kutip.\n" +
+                        "   Contoh: Untuk membuat 'test.py' berisi 'print(\"Halo\")', encode isi ke Base64 ('cHJpbnQoIkhhbG8iKQ=='), lalu tulis: [ACTION:WRITE_FILE:test.py:cHJpbnQoIkhhbG8iKQ==]\n" +
+                        "3. JANGAN PERNAH menyisakan tanda kutip (\") atau (') terbuka tanpa pasangan penutup di akhir perintah.\n" +
+                        "4. UNTUK PEMINDAIAN NMAP: SELALU tambahkan flag '--stats-every 2s'.\n" +
+                        "5. UNTUK INSTALASI PAKET (pkg/apt): SELALU sertakan flag non-interaktif (-y -o Dpkg::Options::=\"--force-confdef\" -o Dpkg::Options::=\"--force-confnew\").\n" +
+                        "6. UNTUK MEMBATALKAN/MENGHENTIKAN PERINTAH MACET: Gunakan tag [ACTION:TERMINAL:CTRL_C] untuk mengirim sinyal interupsi secara otomatis.\n" +
+                        "7. Berikan penjelasan yang ramah, ringkas, solutif, dan praktis dalam bahasa Indonesia.");
                 systemParts.put(sysTextPart);
                 systemInstruction.put("parts", systemParts);
                 rootJson.put("system_instruction", systemInstruction);

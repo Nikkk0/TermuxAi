@@ -977,6 +977,11 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         return list;
     }
 
+    private static final Pattern WRITE_FILE_PATTERN = Pattern.compile(
+            "\\[?ACTION:WRITE_FILE:([^:\\]\\r\\n]+):([A-Za-z0-9+/=\\r\\n]+)\\]?",
+            Pattern.CASE_INSENSITIVE
+    );
+
     public void executeTerminalCommand(String command) {
         executeTerminalCommand(command, true);
     }
@@ -989,6 +994,21 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         }
 
         if (session != null) {
+            String trimmed = command.trim();
+
+            Matcher writeMatcher = WRITE_FILE_PATTERN.matcher(trimmed);
+            if (writeMatcher.find()) {
+                String fileName = writeMatcher.group(1);
+                String base64Content = writeMatcher.group(2);
+                if (fileName != null && base64Content != null) {
+                    fileName = fileName.trim();
+                    base64Content = base64Content.replaceAll("\\s+", "").trim();
+                    String writeShellCmd = "echo \"" + base64Content + "\" | base64 -d > \"" + fileName + "\" && chmod +x \"" + fileName + "\" && echo \"=== SKRIP BERHASIL DIBUAT: " + fileName + " ===\"";
+                    executeTerminalCommand(writeShellCmd, sendFeedbackToGemini);
+                    return;
+                }
+            }
+
             String sanitized = sanitizeTerminalCommand(command);
 
             if (sanitized.equalsIgnoreCase("CTRL_C") || sanitized.equalsIgnoreCase("CTRL+C") || sanitized.equals("\u0003")) {
