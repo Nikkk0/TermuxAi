@@ -1143,28 +1143,29 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         String[] lines = newDiff.split("\r?\n");
         StringBuilder cleanedOutput = new StringBuilder();
-        boolean skippedCommandLine = false;
 
         for (int i = 0; i < lines.length; i++) {
-            String line = lines[i].trim();
+            String rawLine = lines[i];
+            String trimmedLine = rawLine.trim();
 
-            if (!skippedCommandLine) {
-                if (command != null && (line.contains(command) || line.endsWith("$ " + command) || line.endsWith("# " + command))) {
-                    skippedCommandLine = true;
-                    continue;
-                }
+            if (i == lines.length - 1 && isPromptLine(trimmedLine)) {
+                continue;
             }
 
-            if (i == lines.length - 1) {
-                if (isPromptLine(line)) {
-                    continue;
+            if (i == 0 && (trimmedLine.startsWith("$ ") || trimmedLine.startsWith("# ") || trimmedLine.startsWith("~$ ") || trimmedLine.startsWith("~# "))) {
+                int promptEnd = trimmedLine.indexOf(' ') + 1;
+                if (promptEnd > 0 && promptEnd < trimmedLine.length()) {
+                    String afterPrompt = trimmedLine.substring(promptEnd).trim();
+                    if (command != null && afterPrompt.equals(command.trim())) {
+                        continue;
+                    }
                 }
             }
 
             if (cleanedOutput.length() > 0) {
                 cleanedOutput.append("\n");
             }
-            cleanedOutput.append(lines[i]);
+            cleanedOutput.append(rawLine);
         }
 
         String result = cleanedOutput.toString().trim();
