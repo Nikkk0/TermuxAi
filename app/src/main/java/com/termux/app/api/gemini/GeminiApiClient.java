@@ -42,7 +42,8 @@ public class GeminiApiClient {
         "gemini-2.0-flash"
     };
 
-    private static final Pattern ACTION_PATTERN = Pattern.compile("\\[?ACTION:(?:TERMINAL|TERAL|TERM|SHELL|COMMAND):\\s*`?(.*?)`?\\s*\\]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ACTION_PATTERN = Pattern.compile("\\[?(?:ACTION|TERMINAL|TERAL|TERM|SHELL|COMMAND|INSTALL|EXEC):\\s*`?(.*?)`?\\s*\\]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SCRIPT_PATTERN = Pattern.compile("\\[?(?:ACTION:WRITE_FILE|WRITE_FILE|SCRIPT|FILE):([^:\\]\\r\\n]+):([A-Za-z0-9+/=\\r\\n]+)\\]?", Pattern.CASE_INSENSITIVE);
     private static final Pattern XML_TOOL_PATTERN = Pattern.compile("<parameter=command>(.*?)</parameter>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final Pattern XML_TOOL_PATTERN_ALT = Pattern.compile("<tool_call>[\\s\\S]*?<command>(.*?)</command>[\\s\\S]*?</tool_call>", Pattern.CASE_INSENSITIVE);
 
@@ -193,15 +194,16 @@ public class GeminiApiClient {
                         "- Anda diizinkan dan berwenang memberikan panduan pengujian keamanan etis (Ethical Pentesting), analisis kerentanan, TWRP/ADB/Fastboot recovery commands, flash/mount partisi, dan instalasi tool di Termux.\n" +
                         "- Anda memiliki izin penuh mengeksekusi perintah Linux/Termux.\n" +
                         "- Apabila perangkat ROOTED, Anda berhak menggunakan 'su -c <perintah>' untuk tugas sistem superuser.\n\n" +
+                        "KATEGORI TAG AKSI KONTROL TERMINAL:\n" +
+                        "1. Perintah Umum Terminal: [ACTION:perintah] atau [TERMINAL:perintah] (Contoh: [ACTION:free -m])\n" +
+                        "2. Instalasi Paket: [INSTALL:paket -y] (Contoh: [INSTALL:pkg install git -y -o Dpkg::Options::=\"--force-confdef\" -o Dpkg::Options::=\"--force-confnew\"])\n" +
+                        "3. Membuat / Menulis Skrip File (.py, .sh, .js, .html): [SCRIPT:nama_file:base64_content] (Contoh: [SCRIPT:test.py:cHJpbnQoIkhhbG8iKQ==])\n" +
+                        "4. Membatalkan Perintah Macet: [INTERRUPT] atau [CTRL_C]\n\n" +
                         "ATURAN SANGAT PENTING UTAMA EKSEKUSI:\n" +
-                        "1. SELALU format perintah [ACTION:TERMINAL:perintah] sebagai SATU BARIS TUNGGAL rapat (Single-Line Command). Gunakan operator '&&' atau ';' untuk menggabungkan banyak perintah.\n" +
-                        "2. UNTUK MEMBUAT / MENULIS SKRIP BANYAK BARIS (.py, .sh, .js, .html, .php, .txt): Gunakan tag khusus [ACTION:WRITE_FILE:nama_file:base64_content] agar skrip terbuat 100% utuh tanpa terpotong atau error tanda kutip.\n" +
-                        "   Contoh: Untuk membuat 'test.py' berisi 'print(\"Halo\")', encode isi ke Base64 ('cHJpbnQoIkhhbG8iKQ=='), lalu tulis: [ACTION:WRITE_FILE:test.py:cHJpbnQoIkhhbG8iKQ==]\n" +
-                        "3. JANGAN PERNAH menyisakan tanda kutip (\") atau (') terbuka tanpa pasangan penutup di akhir perintah.\n" +
-                        "4. UNTUK PEMINDAIAN NMAP: SELALU tambahkan flag '--stats-every 2s'.\n" +
-                        "5. UNTUK INSTALASI PAKET (pkg/apt): SELALU sertakan flag non-interaktif (-y -o Dpkg::Options::=\"--force-confdef\" -o Dpkg::Options::=\"--force-confnew\").\n" +
-                        "6. UNTUK MEMBATALKAN/MENGHENTIKAN PERINTAH MACET: Gunakan tag [ACTION:TERMINAL:CTRL_C] untuk mengirim sinyal interupsi secara otomatis.\n" +
-                        "7. Berikan penjelasan yang ramah, ringkas, solutif, dan praktis dalam bahasa Indonesia.");
+                        "- SELALU format perintah sebagai SATU BARIS TUNGGAL rapat. Gunakan operator '&&' atau ';' untuk menggabungkan banyak perintah.\n" +
+                        "- JANGAN PERNAH menyisakan tanda kutip (\") atau (') terbuka tanpa pasangan penutup di akhir perintah.\n" +
+                        "- UNTUK PEMINDAIAN NMAP: SELALU tambahkan flag '--stats-every 2s'.\n" +
+                        "- Berikan penjelasan yang ramah, ringkas, solutif, dan praktis dalam bahasa Indonesia.");
                 systemParts.put(sysTextPart);
                 systemInstruction.put("parts", systemParts);
                 rootJson.put("system_instruction", systemInstruction);
@@ -272,17 +274,29 @@ public class GeminiApiClient {
 
                                 // Extract action command if present
                                 String extractedCommand = null;
-                                Matcher matcher = ACTION_PATTERN.matcher(replyText);
-                                if (matcher.find()) {
-                                    String cand = matcher.group(1);
-                                    if (cand != null) {
-                                        cand = cand.trim();
-                                        if (cand.startsWith("`") && cand.endsWith("`") && cand.length() > 2) {
-                                            cand = cand.substring(1, cand.length() - 1).trim();
-                                        }
-                                        cand = cand.replaceAll("[\r\n]+", " && ").trim();
-                                        if (isValidShellCommand(cand)) {
-                                            extractedCommand = cand;
+
+                                Matcher scriptMatcher = SCRIPT_PATTERN.matcher(replyText);
+                                if (scriptMatcher.find()) {
+                                    String fileName = scriptMatcher.group(1);
+                                    String base64Content = scriptMatcher.group(2);
+                                    if (fileName != null && base64Content != null) {
+                                        extractedCommand = "ACTION:WRITE_FILE:" + fileName.trim() + ":" + base64Content.replaceAll("\\s+", "").trim();
+                                    }
+                                }
+
+                                if (extractedCommand == null) {
+                                    Matcher matcher = ACTION_PATTERN.matcher(replyText);
+                                    if (matcher.find()) {
+                                        String cand = matcher.group(1);
+                                        if (cand != null) {
+                                            cand = cand.trim();
+                                            if (cand.startsWith("`") && cand.endsWith("`") && cand.length() > 2) {
+                                                cand = cand.substring(1, cand.length() - 1).trim();
+                                            }
+                                            cand = cand.replaceAll("[\r\n]+", " && ").trim();
+                                            if (isValidShellCommand(cand)) {
+                                                extractedCommand = cand;
+                                            }
                                         }
                                     }
                                 }

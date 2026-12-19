@@ -978,7 +978,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     private static final Pattern WRITE_FILE_PATTERN = Pattern.compile(
-            "\\[?ACTION:WRITE_FILE:([^:\\]\\r\\n]+):([A-Za-z0-9+/=\\r\\n]+)\\]?",
+            "\\[?(?:ACTION:WRITE_FILE|WRITE_FILE|SCRIPT|FILE):([^:\\]\\r\\n]+):([A-Za-z0-9+/=\\r\\n]+)\\]?",
             Pattern.CASE_INSENSITIVE
     );
 

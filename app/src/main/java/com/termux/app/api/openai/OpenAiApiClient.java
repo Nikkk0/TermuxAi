@@ -59,7 +59,8 @@ public class OpenAiApiClient {
         "claude-3-opus"
     };
 
-    private static final Pattern ACTION_PATTERN = Pattern.compile("\\[?ACTION:(?:TERMINAL|TERAL|TERM|SHELL|COMMAND):\\s*`?(.*?)`?\\s*\\]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ACTION_PATTERN = Pattern.compile("\\[?(?:ACTION|TERMINAL|TERAL|TERM|SHELL|COMMAND|INSTALL|EXEC):\\s*`?(.*?)`?\\s*\\]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SCRIPT_PATTERN = Pattern.compile("\\[?(?:ACTION:WRITE_FILE|WRITE_FILE|SCRIPT|FILE):([^:\\]\\r\\n]+):([A-Za-z0-9+/=\\r\\n]+)\\]?", Pattern.CASE_INSENSITIVE);
     private static final Pattern XML_TOOL_PATTERN = Pattern.compile("<parameter=command>(.*?)</parameter>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final Pattern XML_TOOL_PATTERN_ALT = Pattern.compile("<tool_call>[\\s\\S]*?<command>(.*?)</command>[\\s\\S]*?</tool_call>", Pattern.CASE_INSENSITIVE);
 
@@ -277,17 +278,29 @@ public class OpenAiApiClient {
                     }
 
                     String extractedCommand = null;
-                    Matcher matcher = ACTION_PATTERN.matcher(replyText);
-                    if (matcher.find()) {
-                        String cand = matcher.group(1);
-                        if (cand != null) {
-                            cand = cand.trim();
-                            if (cand.startsWith("`") && cand.endsWith("`") && cand.length() > 2) {
-                                cand = cand.substring(1, cand.length() - 1).trim();
-                            }
-                            cand = cand.replaceAll("[\r\n]+", " && ").trim();
-                            if (isValidShellCommand(cand)) {
-                                extractedCommand = cand;
+
+                    Matcher scriptMatcher = SCRIPT_PATTERN.matcher(replyText);
+                    if (scriptMatcher.find()) {
+                        String fileName = scriptMatcher.group(1);
+                        String base64Content = scriptMatcher.group(2);
+                        if (fileName != null && base64Content != null) {
+                            extractedCommand = "ACTION:WRITE_FILE:" + fileName.trim() + ":" + base64Content.replaceAll("\\s+", "").trim();
+                        }
+                    }
+
+                    if (extractedCommand == null) {
+                        Matcher matcher = ACTION_PATTERN.matcher(replyText);
+                        if (matcher.find()) {
+                            String cand = matcher.group(1);
+                            if (cand != null) {
+                                cand = cand.trim();
+                                if (cand.startsWith("`") && cand.endsWith("`") && cand.length() > 2) {
+                                    cand = cand.substring(1, cand.length() - 1).trim();
+                                }
+                                cand = cand.replaceAll("[\r\n]+", " && ").trim();
+                                if (isValidShellCommand(cand)) {
+                                    extractedCommand = cand;
+                                }
                             }
                         }
                     }
